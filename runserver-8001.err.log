@@ -1,0 +1,13 @@
+Watching for file changes with StatReloader
+[12/May/2026 10:20:19] "GET /map/ HTTP/1.1" 200 117109
+[12/May/2026 10:20:20,138] - Broken pipe from ('127.0.0.1', 58681)
+C:\prasanna\clg project\core\models.py changed, reloading.
+Watching for file changes with StatReloader
+C:\prasanna\clg project\core\views.py changed, reloading.
+Watching for file changes with StatReloader
+C:\prasanna\clg project\core\urls.py changed, reloading.
+Watching for file changes with StatReloader
+C:\prasanna\clg project\core\views.py changed, reloading.
+Watching for file changes with StatReloader
+[12/May/2026 10:44:17] "GET /map/ HTTP/1.1" 200 58896
+[12/May/2026 10:44:17,566] - Broken pipe from ('127.0.0.1', 56128)

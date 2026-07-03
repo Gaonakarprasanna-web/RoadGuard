@@ -1,0 +1,901 @@
+{% extends "base.html" %}
+
+{% block title %}Live Detection{% endblock %}
+
+{% block content %}
+<section class="grid two-col detection-layout">
+    <article class="card">
+        <p class="eyebrow">Camera Stream</p>
+        <h1>Live AI Detection</h1>
+        <p class="muted">Run OpenCV road anomaly detection on live camera frames and push AI detections into the map automatically.</p>
+        <video id="cameraFeed" autoplay playsinline class="video-box"></video>
+        <canvas id="captureCanvas" class="hidden"></canvas>
+        <div class="actions">
+            <button id="startBtn" class="button" type="button">Start Detection</button>
+            <button id="retryGpsBtn" class="button button-secondary" type="button">Retry GPS</button>
+            <button id="stopBtn" class="button button-secondary" type="button" disabled>Stop Detection</button>
+        </div>
+        <p id="statusText" class="status-text">Ready to start.</p>
+        <div class="result-panel">
+            <h3>Camera Detection Log</h3>
+            <ul id="detectionLog" class="simple-list"></ul>
+        </div>
+    </article>
+    <article class="card">
+        <p class="eyebrow">Video or Image Upload</p>
+        <h2>Upload and Detect</h2>
+        <p class="muted">Choose a road image or video. Video upload samples frames locally and saves each AI hit into the existing anomaly history.</p>
+        <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Upload media by dragging and dropping or clicking">
+            <div class="drop-zone-copy">
+                <strong>Drop media here</strong>
+                <span>or click to choose an image or video</span>
+            </div>
+            <input id="mediaUpload" type="file" accept="image/*,video/*" class="hidden">
+        </div>
+        <div class="upload-panel">
+            <label for="mediaUpload" class="button button-secondary upload-label">Choose Image / Video</label>
+            <button id="uploadDetectBtn" class="button" type="button">Run AI Detection</button>
+        </div>
+        <p id="uploadStatusText" class="status-text">No media selected.</p>
+        <video id="uploadedVideoPreview" controls class="video-box hidden"></video>
+        <div class="grid two-col upload-preview-grid">
+            <div class="result-panel">
+                <h3>Uploaded Preview</h3>
+                <img id="uploadedPreview" alt="Uploaded preview" class="preview-image preview-small">
+            </div>
+            <div class="result-panel">
+                <h3>Annotated Result</h3>
+                <img id="annotatedFrame" alt="Annotated frame" class="preview-image preview-small">
+            </div>
+        </div>
+        <div class="result-panel">
+            <h3>Upload Detection Results</h3>
+            <ul id="uploadResults" class="simple-list"></ul>
+        </div>
+    </article>
+</section>
+<section id="manualLocationPanel" class="card hidden" aria-live="polite">
+    <p class="eyebrow">Location Required</p>
+    <h2>Enter detection location</h2>
+    <p id="manualLocationReason" class="muted">GPS is unavailable. Add the road location before saving this anomaly.</p>
+    <form id="manualLocationForm" class="grid two-col">
+        <label>Road name
+            <input id="manualRoadName" name="road_name" type="text" autocomplete="street-address" required>
+        </label>
+        <label>City
+            <input id="manualCity" name="city" type="text" autocomplete="address-level2" required>
+        </label>
+        <label>Area
+            <input id="manualArea" name="region" type="text" autocomplete="address-level3" required>
+        </label>
+        <label>Latitude (optional)
+            <input id="manualLatitude" name="latitude" type="number" step="0.000001" min="-90" max="90" inputmode="decimal">
+        </label>
+        <label>Longitude (optional)
+            <input id="manualLongitude" name="longitude" type="number" step="0.000001" min="-180" max="180" inputmode="decimal">
+        </label>
+        <div class="actions">
+            <button class="button" type="submit">Use Location</button>
+        </div>
+    </form>
+    <p id="manualLocationError" class="status-text"></p>
+</section>
+
+<script>
+const video = document.getElementById("cameraFeed");
+const canvas = document.getElementById("captureCanvas");
+const annotatedFrame = document.getElementById("annotatedFrame");
+const logList = document.getElementById("detectionLog");
+const statusText = document.getElementById("statusText");
+const startBtn = document.getElementById("startBtn");
+const retryGpsBtn = document.getElementById("retryGpsBtn");
+const stopBtn = document.getElementById("stopBtn");
+const mediaUpload = document.getElementById("mediaUpload");
+const uploadDetectBtn = document.getElementById("uploadDetectBtn");
+const uploadedPreview = document.getElementById("uploadedPreview");
+const uploadedVideoPreview = document.getElementById("uploadedVideoPreview");
+const uploadStatusText = document.getElementById("uploadStatusText");
+const uploadResults = document.getElementById("uploadResults");
+const dropZone = document.getElementById("dropZone");
+const manualLocationPanel = document.getElementById("manualLocationPanel");
+const manualLocationForm = document.getElementById("manualLocationForm");
+const manualLocationReason = document.getElementById("manualLocationReason");
+const manualLocationError = document.getElementById("manualLocationError");
+const manualRoadName = document.getElementById("manualRoadName");
+const manualCity = document.getElementById("manualCity");
+const manualArea = document.getElementById("manualArea");
+const manualLatitude = document.getElementById("manualLatitude");
+const manualLongitude = document.getElementById("manualLongitude");
+const csrfToken = "{{ csrf_token }}";
+
+let stream = null;
+let sessionId = null;
+let loopHandle = null;
+let trackingHandle = null;
+let gpsWatchId = null;
+let latestCoords = null;
+let latestLocationDetails = null;
+let manualLocation = null;
+let manualLocationPrompt = null;
+let uploadedImageBase64 = "";
+let uploadedFileName = "";
+let uploadedMediaType = "";
+let uploadedVideoUrl = "";
+let lastDetectionSignature = "";
+let activeModelName = "opencv-road-ai";
+const MAX_GPS_ACCURACY_METERS = 75;
+
+function setStatus(message) {
+    statusText.textContent = message;
+}
+
+function setUploadStatus(message) {
+    uploadStatusText.textContent = message;
+}
+
+function addLog(message) {
+    const item = document.createElement("li");
+    item.textContent = message;
+    logList.prepend(item);
+}
+
+function setUploadResults(items) {
+    uploadResults.innerHTML = "";
+
+    if (!items.length) {
+        const emptyItem = document.createElement("li");
+        emptyItem.textContent = "No anomalies detected in the uploaded media.";
+        uploadResults.appendChild(emptyItem);
+        return;
+    }
+
+    for (const detection of items) {
+        const item = document.createElement("li");
+        item.textContent = `${detection.type.replace("_", " ")} detected with ${Math.round(detection.confidence * 100)}% confidence (${detection.severity})`;
+        uploadResults.appendChild(item);
+    }
+}
+
+function roadSkippedMessage(data) {
+    return data.message || "No road detected";
+}
+
+function gpsErrorMessage(error) {
+    if (!error) return "Location unavailable.";
+    if (error.code === error.PERMISSION_DENIED) return "Permission denied. Allow location access to attach GPS.";
+    if (error.code === error.TIMEOUT) return "GPS timeout. Move near open sky and try again.";
+    if (error.code === error.POSITION_UNAVAILABLE) return "Location unavailable. Turn on device location and try again.";
+    if (error.message) return error.message;
+    return "Location unavailable.";
+}
+
+function coordsFromPosition(position) {
+    return {
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+        accuracy: position.coords.accuracy,
+        timestamp: new Date(position.timestamp || Date.now()).toISOString()
+    };
+}
+
+function hasValidCoordinates(coords) {
+    return coords
+        && Number.isFinite(coords.latitude)
+        && Number.isFinite(coords.longitude)
+        && Math.abs(coords.latitude) <= 90
+        && Math.abs(coords.longitude) <= 180;
+}
+
+function cleanText(value) {
+    return String(value || "").trim();
+}
+
+function locationTextFromParts(...parts) {
+    const seen = new Set();
+    const values = [];
+    for (const part of parts) {
+        const value = cleanText(part);
+        const key = value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+        if (value && key && key !== "location pending" && !seen.has(key)) {
+            values.push(value);
+            seen.add(key);
+        }
+    }
+    return values.join(", ");
+}
+
+function csrfHeaders(extraHeaders = {}) {
+    return {
+        "X-CSRFToken": csrfToken,
+        ...extraHeaders,
+    };
+}
+
+function parseManualCoordinate(value, min, max) {
+    const text = cleanText(value);
+    if (!text) return null;
+    const parsed = Number(text);
+    if (!Number.isFinite(parsed) || parsed < min || parsed > max) {
+        return undefined;
+    }
+    return parsed;
+}
+
+async function reverseGeocode(coords) {
+    if (!hasValidCoordinates(coords)) return null;
+    const params = new URLSearchParams({
+        format: "jsonv2",
+        lat: coords.latitude,
+        lon: coords.longitude,
+        addressdetails: "1",
+    });
+    const response = await fetch(`https://nominatim.openstreetmap.org/reverse?${params.toString()}`, {
+        headers: { "Accept": "application/json" }
+    });
+    if (!response.ok) return null;
+    return response.json();
+}
+
+function locationFromGps(coords, geocodedData = null) {
+    const address = geocodedData?.address || {};
+    const roadName = locationTextFromParts(
+        address.road,
+        address.pedestrian,
+        address.footway,
+        address.neighbourhood,
+        address.suburb
+    ) || "GPS Location";
+    const city = locationTextFromParts(address.city, address.town, address.village, address.municipality, address.county);
+    const region = locationTextFromParts(address.suburb, address.neighbourhood, address.city_district, address.state_district, address.state);
+    return {
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        accuracy: coords.accuracy,
+        road_name: roadName,
+        city: city,
+        region: region,
+        address: geocodedData?.display_name || locationTextFromParts(roadName, region, city),
+        location_status: geocodedData?.display_name ? "reverse_geocoded" : "gps_attached",
+    };
+}
+
+async function resolveGpsLocation() {
+    const coords = hasValidCoordinates(latestCoords) ? latestCoords : await retryGps(false);
+    if (!hasValidCoordinates(coords)) return null;
+    if (
+        latestLocationDetails
+        && hasValidCoordinates(latestLocationDetails)
+        && latestLocationDetails.latitude === coords.latitude
+        && latestLocationDetails.longitude === coords.longitude
+    ) {
+        return latestLocationDetails;
+    }
+    let geocodedData = null;
+    try {
+        geocodedData = await reverseGeocode(coords);
+    } catch (error) {
+        geocodedData = null;
+    }
+    latestLocationDetails = locationFromGps(coords, geocodedData);
+    return latestLocationDetails;
+}
+
+function showManualLocationPrompt(reason) {
+    if (manualLocationPrompt) return manualLocationPrompt;
+    manualLocationReason.textContent = reason;
+    manualLocationError.textContent = "";
+    manualLocationPanel.classList.remove("hidden");
+    manualRoadName.focus();
+    manualLocationPrompt = new Promise((resolve) => {
+        manualLocationForm.onsubmit = (event) => {
+            event.preventDefault();
+            manualLocationError.textContent = "";
+            const latitude = parseManualCoordinate(manualLatitude.value, -90, 90);
+            const longitude = parseManualCoordinate(manualLongitude.value, -180, 180);
+            if (latitude === undefined || longitude === undefined || (latitude === null) !== (longitude === null)) {
+                manualLocationError.textContent = "Enter both latitude and longitude, or leave both blank.";
+                return;
+            }
+            manualLocation = {
+                road_name: cleanText(manualRoadName.value),
+                city: cleanText(manualCity.value),
+                region: cleanText(manualArea.value),
+                location_status: latitude === null ? "manual_location" : "manual_coordinates",
+            };
+            manualLocation.address = locationTextFromParts(manualLocation.road_name, manualLocation.region, manualLocation.city);
+            manualLocation.location_text = manualLocation.address;
+            if (latitude !== null && longitude !== null) {
+                manualLocation.latitude = latitude;
+                manualLocation.longitude = longitude;
+            }
+            manualLocationPanel.classList.add("hidden");
+            manualLocationPrompt = null;
+            resolve(manualLocation);
+        };
+    });
+    return manualLocationPrompt;
+}
+
+async function resolveLocationForSave(sourceLabel) {
+    try {
+        const gpsLocation = await resolveGpsLocation();
+        if (gpsLocation && hasValidCoordinates(gpsLocation)) {
+            manualLocation = null;
+            return gpsLocation;
+        }
+    } catch (error) {
+        const message = error.message || "GPS is unavailable.";
+        addLog(`${message} Manual location is required before saving.`);
+    }
+    if (manualLocation && (manualLocation.address || hasValidCoordinates(manualLocation))) {
+        return manualLocation;
+    }
+    const reason = `${sourceLabel} detected an anomaly, but GPS is unavailable. Enter road name, city, and area before it can be saved.`;
+    setStatus("Location required before saving anomaly.");
+    setUploadStatus("Location required before saving anomaly.");
+    return showManualLocationPrompt(reason);
+}
+
+function hasLowGpsAccuracy(coords) {
+    return hasValidCoordinates(coords)
+        && Number.isFinite(coords.accuracy)
+        && coords.accuracy > MAX_GPS_ACCURACY_METERS;
+}
+
+function warnLowGpsAccuracy() {
+    setStatus("GPS accuracy is low");
+    addLog("GPS accuracy is low");
+}
+
+function updateLatestPosition(position) {
+    latestCoords = coordsFromPosition(position);
+    latestLocationDetails = null;
+    if (hasLowGpsAccuracy(latestCoords)) {
+        warnLowGpsAccuracy();
+        return;
+    }
+    setStatus(`GPS attached${Number.isFinite(latestCoords.accuracy) ? ` (${Math.round(latestCoords.accuracy)} m accuracy)` : ""}.`);
+}
+
+function handleGpsWatchError(error) {
+    const message = gpsErrorMessage(error);
+    setStatus(message);
+    addLog(`${message} Manual location will be required before saving detections.`);
+    showManualLocationPrompt("GPS is unavailable. Enter road name, city, and area before detections can be saved.");
+}
+
+function startGpsWatch() {
+    if (!navigator.geolocation) {
+        throw new Error("GPS is not supported in this browser.");
+    }
+    if (gpsWatchId !== null) return;
+    gpsWatchId = navigator.geolocation.watchPosition(
+        updateLatestPosition,
+        handleGpsWatchError,
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+}
+
+function tryStartGpsWatch() {
+    try {
+        startGpsWatch();
+    } catch (error) {
+        setStatus(error.message);
+        addLog(`${error.message} Manual location will be required before saving detections.`);
+        showManualLocationPrompt("GPS is unavailable. Enter road name, city, and area before detections can be saved.");
+    }
+}
+
+function stopGpsWatch() {
+    if (gpsWatchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+    }
+    gpsWatchId = null;
+}
+
+async function retryGps(showInLog = true) {
+    return new Promise((resolve, reject) => {
+        if (!navigator.geolocation) {
+            reject(new Error("GPS is not supported in this browser."));
+            return;
+        }
+        navigator.geolocation.getCurrentPosition(
+            (position) => {
+                latestCoords = coordsFromPosition(position);
+                latestLocationDetails = null;
+                if (hasLowGpsAccuracy(latestCoords)) {
+                    warnLowGpsAccuracy();
+                } else if (showInLog) {
+                    addLog(`GPS attached at ${latestCoords.latitude.toFixed(5)}, ${latestCoords.longitude.toFixed(5)}.`);
+                }
+                resolve(latestCoords);
+            },
+            (error) => reject(new Error(gpsErrorMessage(error))),
+            { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+        );
+    });
+}
+
+function currentTimestamp() {
+    return new Date().toISOString();
+}
+
+function buildDetectionSignature(detection, coords) {
+    return [
+        detection.type,
+        detection.bbox?.x1,
+        detection.bbox?.y1,
+        detection.bbox?.x2,
+        detection.bbox?.y2,
+        hasValidCoordinates(coords) ? coords.latitude.toFixed(5) : "pending",
+        hasValidCoordinates(coords) ? coords.longitude.toFixed(5) : "pending",
+        coords?.road_name || "",
+        coords?.city || "",
+        coords?.region || "",
+    ].join(":");
+}
+
+function currentLocationLabel() {
+    const location = latestLocationDetails || manualLocation || latestCoords;
+    if (hasValidCoordinates(location)) {
+        return `${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}`;
+    }
+    return locationTextFromParts(location?.road_name, location?.region, location?.city) || "manual location";
+}
+
+async function syncCurrentLocation(showInLog = false) {
+    const trackPoint = await pushLocationUpdate();
+    if (showInLog && trackPoint) {
+        addLog(`Live tracking synced at ${trackPoint.latitude.toFixed(5)}, ${trackPoint.longitude.toFixed(5)}.`);
+    }
+}
+
+async function saveDetectionsToHistory(detections, frameImage, source, modelName) {
+    if (!detections.length) {
+        return 0;
+    }
+
+    const location = await resolveLocationForSave(source === "upload" ? "Uploaded media" : "Live camera");
+    const coords = hasValidCoordinates(location) ? location : null;
+    let savedCount = 0;
+
+    for (const detection of detections) {
+        const signature = buildDetectionSignature(detection, location);
+        if (signature === lastDetectionSignature) {
+            continue;
+        }
+
+        const locationText = locationTextFromParts(location.address, location.road_name, location.region, location.city);
+        const payload = {
+            anomaly_type: detection.type,
+            confidence_score: detection.confidence,
+            severity: detection.severity,
+            detected_at: currentTimestamp(),
+            image: frameImage,
+            source: source,
+            classification_source: modelName,
+            sensor_event: "camera_ai",
+            road_name: location.road_name,
+            city: location.city,
+            region: location.region,
+            address: locationText,
+            location_text: locationText,
+            notes: detection.detail || "AI detected road anomaly from live media input.",
+            sensor_payload: {
+                bbox: detection.bbox,
+                ai_model: modelName,
+                severity_hint: detection.severity,
+                location_status: location.location_status || (coords ? "gps_attached" : "manual_location"),
+                resolved_address: locationText
+            },
+            device_id: navigator.userAgent,
+            lane_direction: "forward",
+            session_id: sessionId
+        };
+        if (coords) {
+            payload.latitude = coords.latitude;
+            payload.longitude = coords.longitude;
+            payload.gps_accuracy = coords.accuracy;
+            payload.sensor_payload.gps_accuracy = coords.accuracy;
+            if (hasLowGpsAccuracy(coords)) {
+                payload.sensor_payload.gps_warning = "accuracy_low";
+            }
+        } else {
+            payload.location_status = "manual_location";
+        }
+
+        const response = await fetch("/api/anomaly/save/", {
+            method: "POST",
+            headers: csrfHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify(payload)
+        });
+        const saveResult = await response.json();
+        if (!saveResult.ok) {
+            throw new Error(saveResult.error || "Failed to save anomaly.");
+        }
+
+        savedCount += 1;
+        lastDetectionSignature = signature;
+        if (saveResult.whatsapp_sent) {
+            addLog(`Admin WhatsApp alert sent for pothole #${saveResult.id}`);
+        }
+    }
+
+    return savedCount;
+}
+
+async function startDetection() {
+    try {
+        tryStartGpsWatch();
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        video.srcObject = stream;
+
+        const response = await fetch("/api/detection/start/", {
+            method: "POST",
+            headers: csrfHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify(hasValidCoordinates(latestCoords) ? latestCoords : { location_status: "location_pending" })
+        });
+        const data = await response.json();
+        sessionId = data.session_id;
+
+        startBtn.disabled = true;
+        stopBtn.disabled = false;
+        setStatus("Detection session started. GPS will attach when available.");
+        addLog(hasValidCoordinates(latestCoords)
+            ? `Session started at ${latestCoords.latitude.toFixed(5)}, ${latestCoords.longitude.toFixed(5)} (${Math.round(latestCoords.accuracy)} m accuracy).`
+            : "Session started. Location Pending.");
+        retryGps(false).then(() => syncCurrentLocation(true)).catch(handleGpsWatchError);
+        trackingHandle = setInterval(() => {
+            syncCurrentLocation(false).catch(() => {
+                setStatus("Live tracking active, but GPS sync is temporarily unavailable.");
+            });
+        }, 3000);
+        loopHandle = setInterval(processFrame, 3000);
+    } catch (error) {
+        stopGpsWatch();
+        setStatus(error.message || "Unable to access camera. Please allow camera and location access.");
+    }
+}
+
+async function pushLocationUpdate() {
+    if (!sessionId) {
+        return;
+    }
+
+    const coords = hasValidCoordinates(latestCoords) ? latestCoords : null;
+    if (!coords) {
+        return;
+    }
+    const response = await fetch("/api/detection/location/", {
+        method: "POST",
+        headers: csrfHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+            session_id: sessionId,
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            gps_accuracy: coords.accuracy,
+            timestamp: coords.timestamp,
+        })
+    });
+    const data = await response.json();
+    if (!data.ok) {
+        throw new Error(data.error || "Location sync failed.");
+    }
+    return data.track_point;
+}
+
+async function sendFrameForDetection(frame) {
+    const response = await fetch("/api/detection/process-frame/", {
+        method: "POST",
+        headers: csrfHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ frame })
+    });
+
+    const data = await response.json();
+    if (!data.ok) {
+        throw new Error(data.error || "Frame processing failed.");
+    }
+
+    return data;
+}
+
+async function processFrame() {
+    if (!stream) {
+        return;
+    }
+
+    const context = canvas.getContext("2d");
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 360;
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const frame = canvas.toDataURL("image/jpeg", 0.75);
+
+    let data;
+    try {
+        data = await sendFrameForDetection(frame);
+    } catch (error) {
+        setStatus(error.message);
+        return;
+    }
+
+    annotatedFrame.src = data.annotated_image;
+    activeModelName = data.model || "opencv-road-ai";
+    if (data.detection_skipped) {
+        setStatus(roadSkippedMessage(data));
+        addLog("No road detected");
+        return;
+    }
+    setStatus(`AI model active: ${activeModelName}`);
+    if (data.has_anomalies) {
+        let saved = 0;
+        try {
+            saved = await saveDetectionsToHistory(
+                data.detections,
+                data.annotated_image,
+                "live",
+                activeModelName
+            );
+        } catch (error) {
+            setStatus(error.message || "Could not save detection with current GPS location.");
+            addLog(error.message || "Could not save detection with current GPS location.");
+            return;
+        }
+        for (const detection of data.detections) {
+            const locationText = currentLocationLabel();
+            addLog(
+                `${detection.type} detected with ${Math.round(detection.confidence * 100)}% confidence at `
+                + locationText
+            );
+        }
+        if (saved) {
+            addLog(`${saved} AI detection(s) pushed to the existing Django API.`);
+        }
+    }
+}
+
+function updateDropZoneState(isActive) {
+    dropZone.classList.toggle("drag-active", isActive);
+}
+
+function resetUploadPreview() {
+    uploadedPreview.removeAttribute("src");
+    uploadedVideoPreview.pause();
+    uploadedVideoPreview.removeAttribute("src");
+    uploadedVideoPreview.classList.add("hidden");
+    uploadedImageBase64 = "";
+    uploadedMediaType = "";
+}
+
+function readSelectedFile(file) {
+    resetUploadPreview();
+    uploadedFileName = "";
+    uploadResults.innerHTML = "";
+
+    if (!file) {
+        setUploadStatus("No media selected.");
+        return;
+    }
+
+    uploadedFileName = file.name;
+    uploadedMediaType = file.type.startsWith("video/") ? "video" : "image";
+
+    if (uploadedVideoUrl) {
+        URL.revokeObjectURL(uploadedVideoUrl);
+        uploadedVideoUrl = "";
+    }
+
+    if (uploadedMediaType === "video") {
+        uploadedVideoUrl = URL.createObjectURL(file);
+        uploadedVideoPreview.src = uploadedVideoUrl;
+        uploadedVideoPreview.classList.remove("hidden");
+        setUploadStatus(`Selected video: ${file.name}`);
+        return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = function(loadEvent) {
+        uploadedImageBase64 = loadEvent.target.result;
+        uploadedPreview.src = uploadedImageBase64;
+        setUploadStatus(`Selected image: ${file.name}`);
+    };
+    reader.onerror = function() {
+        uploadedPreview.removeAttribute("src");
+        setUploadStatus("Could not read the selected image.");
+    };
+    reader.readAsDataURL(file);
+}
+
+function handleImageSelection(event) {
+    const file = event.target.files[0];
+    readSelectedFile(file);
+}
+
+async function detectImage() {
+    const data = await sendFrameForDetection(uploadedImageBase64);
+    annotatedFrame.src = data.annotated_image;
+    activeModelName = data.model || "opencv-road-ai";
+    setUploadResults(data.detections || []);
+    if (data.detection_skipped) {
+        setUploadStatus(roadSkippedMessage(data));
+        addLog("Uploaded image skipped: No road detected.");
+        return;
+    }
+    if (data.has_anomalies) {
+        const saved = await saveDetectionsToHistory(
+            data.detections,
+            data.annotated_image,
+            "upload",
+            activeModelName
+        );
+        addLog(`Uploaded image processed: ${saved} AI detections saved`);
+    }
+    setUploadStatus(data.has_anomalies ? "Detection complete and saved to anomaly history." : "Detection complete. No anomalies found.");
+}
+
+function seekVideo(videoElement, time) {
+    return new Promise((resolve) => {
+        const onSeeked = () => {
+            videoElement.removeEventListener("seeked", onSeeked);
+            resolve();
+        };
+        videoElement.addEventListener("seeked", onSeeked, { once: true });
+        videoElement.currentTime = time;
+    });
+}
+
+async function detectVideo() {
+    const videoElement = uploadedVideoPreview;
+    if (!videoElement.src) {
+        setUploadStatus("Please choose a video before detection.");
+        return;
+    }
+
+    await new Promise((resolve) => {
+        if (videoElement.readyState >= 1) {
+            resolve();
+            return;
+        }
+        videoElement.addEventListener("loadedmetadata", resolve, { once: true });
+    });
+
+    const frameCanvas = document.createElement("canvas");
+    const frameContext = frameCanvas.getContext("2d");
+    frameCanvas.width = videoElement.videoWidth || 640;
+    frameCanvas.height = videoElement.videoHeight || 360;
+    const sampleGap = Math.max(1, Math.floor((videoElement.duration || 6) / 6));
+    const detections = [];
+    let savedTotal = 0;
+    let skippedFrames = 0;
+
+    for (let second = 0; second < (videoElement.duration || 1); second += sampleGap) {
+        await seekVideo(videoElement, second);
+        frameContext.drawImage(videoElement, 0, 0, frameCanvas.width, frameCanvas.height);
+        const frame = frameCanvas.toDataURL("image/jpeg", 0.75);
+        const data = await sendFrameForDetection(frame);
+        if (data.detection_skipped) {
+            skippedFrames += 1;
+            continue;
+        }
+        if (!data.has_anomalies) {
+            continue;
+        }
+        activeModelName = data.model || "opencv-road-ai";
+        annotatedFrame.src = data.annotated_image;
+        detections.push(...data.detections.map((item) => ({ ...item, sampled_second: second })));
+        savedTotal += await saveDetectionsToHistory(
+            data.detections,
+            data.annotated_image,
+            "upload",
+            activeModelName
+        );
+    }
+
+    setUploadResults(detections);
+    setUploadStatus(savedTotal
+            ? `Video analysis complete. ${savedTotal} detection(s) saved.`
+        : skippedFrames
+            ? "No road detected"
+            : "Video analysis complete. No anomalies found.");
+    addLog(`Uploaded video processed: ${savedTotal} detections saved from sampled frames`);
+}
+
+async function detectUploadedMedia() {
+    if (!uploadedMediaType) {
+        setUploadStatus("Please choose an image or video before detection.");
+        return;
+    }
+
+    uploadDetectBtn.disabled = true;
+    setUploadStatus("Running AI detection...");
+
+    try {
+        if (uploadedMediaType === "video") {
+            await detectVideo();
+        } else {
+            await detectImage();
+        }
+    } catch (error) {
+        setUploadStatus(error.message || "Media detection failed.");
+    } finally {
+        uploadDetectBtn.disabled = false;
+    }
+}
+
+async function stopDetection() {
+    if (loopHandle) {
+        clearInterval(loopHandle);
+        loopHandle = null;
+    }
+    if (trackingHandle) {
+        clearInterval(trackingHandle);
+        trackingHandle = null;
+    }
+    stopGpsWatch();
+    if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+    }
+
+    if (sessionId) {
+        const stopPayload = { session_id: sessionId };
+        if (hasValidCoordinates(latestCoords)) {
+            Object.assign(stopPayload, latestCoords);
+        }
+        await fetch("/api/detection/stop/", {
+            method: "POST",
+            headers: csrfHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify(stopPayload)
+        });
+    }
+
+    sessionId = null;
+    startBtn.disabled = false;
+    stopBtn.disabled = true;
+    setStatus("Detection session stopped.");
+    addLog("Session stopped.");
+}
+
+startBtn.addEventListener("click", startDetection);
+retryGpsBtn.addEventListener("click", () => {
+    tryStartGpsWatch();
+    retryGps(true).catch((error) => {
+        setStatus(error.message);
+        addLog(`${error.message} Manual location will be required before saving detections.`);
+        showManualLocationPrompt("GPS is unavailable. Enter road name, city, and area before detections can be saved.");
+    });
+});
+stopBtn.addEventListener("click", stopDetection);
+mediaUpload.addEventListener("change", handleImageSelection);
+uploadDetectBtn.addEventListener("click", detectUploadedMedia);
+dropZone.addEventListener("click", () => mediaUpload.click());
+dropZone.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        mediaUpload.click();
+    }
+});
+dropZone.addEventListener("dragenter", (event) => {
+    event.preventDefault();
+    updateDropZoneState(true);
+});
+dropZone.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    updateDropZoneState(true);
+});
+dropZone.addEventListener("dragleave", (event) => {
+    event.preventDefault();
+    if (!dropZone.contains(event.relatedTarget)) {
+        updateDropZoneState(false);
+    }
+});
+dropZone.addEventListener("drop", (event) => {
+    event.preventDefault();
+    updateDropZoneState(false);
+    const file = event.dataTransfer.files[0];
+    if (file) {
+        mediaUpload.files = event.dataTransfer.files;
+        readSelectedFile(file);
+    }
+});
+</script>
+{% endblock %}

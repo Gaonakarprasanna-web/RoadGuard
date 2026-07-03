@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}{{ form_title }}{% endblock %}
+
+{% block content %}
+<section class="card section-gap">
+    <div class="row-between">
+        <div>
+            <h1>{{ form_title }}</h1>
+            <p class="muted">Create or update a place-wise corporator record. Coordinates are detected from the ward or area name.</p>
+        </div>
+        <a class="button button-secondary" href="{% url 'corporators' %}">Back</a>
+    </div>
+
+    <form class="corporator-form" method="post">
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+            <div class="message message-error">{{ form.non_field_errors }}</div>
+        {% endif %}
+        <div class="form-grid">
+            {% for field in form %}
+                <label>
+                    {{ field.label }}
+                    {{ field }}
+                    {% if field.help_text %}<span class="muted">{{ field.help_text }}</span>{% endif %}
+                    {% for error in field.errors %}<span class="form-error">{{ error }}</span>{% endfor %}
+                </label>
+            {% endfor %}
+        </div>
+        <div class="actions">
+            <button type="submit">Save Corporator</button>
+            <a class="button button-secondary" href="{% url 'corporators' %}">Cancel</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

@@ -1,0 +1,13 @@
+<resources>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">@color/roadguard_ink</item>
+        <item name="android:navigationBarColor">@color/roadguard_ink</item>
+        <item name="android:windowSplashScreenBackground">@color/roadguard_ink</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/roadguard_splash_icon</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/roadguard_ink</item>
+    </style>
+</resources>

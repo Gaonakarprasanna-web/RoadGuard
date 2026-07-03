@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+
+{% block title %}Corporator Management{% endblock %}
+
+{% block content %}
+<section class="card section-gap">
+    <div class="row-between">
+        <div>
+            <h1>Corporator Management</h1>
+            <p class="muted">Place-wise corporator records and anomaly notification matching.</p>
+        </div>
+        <a class="button" href="{% url 'corporator-add' %}">Add Corporator</a>
+    </div>
+
+    <div class="table-wrap">
+        <table class="rg-data-table corporator-records-table">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Ward / Place</th>
+                    <th>Phone</th>
+                    <th>Email</th>
+                    <th>GPS</th>
+                    <th>Coverage</th>
+                    <th>Repair Rating</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for corporator in corporators %}
+                    <tr>
+                        <td>{{ corporator.name }}</td>
+                        <td>{{ corporator.area }}</td>
+                        <td>{{ corporator.phone_number|default:"-" }}</td>
+                        <td>{{ corporator.email|default:"-" }}</td>
+                        <td>{{ corporator.latitude }}, {{ corporator.longitude }}</td>
+                        <td>{{ corporator.coverage_radius_m }} m</td>
+                        <td>
+                            {% if corporator.feedback_total %}
+                                <strong>{{ corporator.feedback_average|floatformat:1 }} ★</strong><br>
+                                <span class="muted">{{ corporator.feedback_total }} rating{{ corporator.feedback_total|pluralize }}</span>
+                            {% else %}
+                                <span class="muted">No ratings</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="status-pill {% if corporator.is_active %}status-fixed{% else %}status-pending{% endif %}">
+                                {% if corporator.is_active %}Active{% else %}Inactive{% endif %}
+                            </span>
+                        </td>
+                        <td>
+                            <div class="inline-actions">
+                                <a class="button button-secondary" href="{% url 'corporator-edit' corporator.id %}">Edit</a>
+                                <form method="post" action="{% url 'corporator-delete' corporator.id %}">
+                                    {% csrf_token %}
+                                    <button class="button-danger" type="submit">Delete</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="9">No corporator records have been added.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="card section-gap">
+    <div class="row-between">
+        <div>
+            <h2>Corporator Repair Feedback</h2>
+            <p class="muted">Citizen comments and ratings for completed repairs.</p>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table class="rg-data-table corporator-feedback-table">
+            <thead>
+                <tr>
+                    <th>Corporator</th>
+                    <th>Repair</th>
+                    <th>Citizen</th>
+                    <th>Rating</th>
+                    <th>Satisfaction</th>
+                    <th>Comment</th>
+                    <th>Proof</th>
+                    <th>Date</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for feedback in recent_feedback %}
+                    <tr>
+                        <td>{{ feedback.corporator.name }}<br><span class="muted">{{ feedback.corporator.area }}</span></td>
+                        <td>#{{ feedback.anomaly_id }}<br><span class="muted">{{ feedback.anomaly.road_name|default:"Unknown road" }}</span></td>
+                        <td>{{ feedback.user.username }}</td>
+                        <td><span class="repair-rating-stars">{{ feedback.rating }} ★</span></td>
+                        <td><span class="status-pill feedback-status-{{ feedback.satisfaction_status }}">{{ feedback.get_satisfaction_status_display }}</span></td>
+                        <td>{{ feedback.comment|default:"-" }}</td>
+                        <td>
+                            {% if feedback.proof_image %}
+                                <a href="{{ feedback.proof_image.url }}" target="_blank" rel="noopener">View proof</a>
+                            {% else %}
+                                <span class="muted">No image</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ feedback.created_at|date:"Y-m-d H:i" }}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="8">No repair feedback has been submitted yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="card section-gap">
+    <div class="row-between">
+        <div>
+            <h2>Notify Matched Corporator</h2>
+            <p class="muted">Select a pothole, crack, or hump report and send it to the nearest active corporator inside coverage.</p>
+        </div>
+    </div>
+    <div class="table-wrap corporator-complaints-wrap">
+        <table class="rg-data-table corporator-complaints-table">
+            <colgroup>
+                <col class="col-anomaly">
+                <col class="col-location">
+                <col class="col-corporator">
+                <col class="col-complaint-status">
+                <col class="col-email-status">
+                <col class="col-date">
+                <col class="col-notify">
+            </colgroup>
+            <thead>
+                <tr>
+                    <th>Anomaly</th>
+                    <th>Location</th>
+                    <th>Matched Corporator</th>
+                    <th>Complaint Status</th>
+                    <th>Email Status</th>
+                    <th>Detected</th>
+                    <th>Notify</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for anomaly in anomalies %}
+                    <tr>
+                        <td>#{{ anomaly.id }} {{ anomaly.get_anomaly_type_display }}<br><span class="muted">{{ anomaly.get_severity_display }} severity</span></td>
+                        <td>{{ anomaly.road_name|default:"Unknown road" }}<br><span class="muted">{{ anomaly.latitude }}, {{ anomaly.longitude }}</span></td>
+                        <td>
+                            {% if anomaly.matched_corporator %}
+                                {{ anomaly.matched_corporator.name }}<br>
+                                <span class="muted">
+                                    {{ anomaly.matched_corporator.area }}
+                                    {% if anomaly.matched_corporator_distance_m is not None %} - {{ anomaly.matched_corporator_distance_m }} m away{% endif %}
+                                </span><br>
+                                <span class="muted">{{ anomaly.matched_corporator.email|default:"No email registered" }}</span>
+                            {% else %}
+                                <span class="muted">No corporator assigned for this area</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="status-pill complaint-status-{{ anomaly.complaint_status }}">{{ anomaly.get_complaint_status_display }}</span>
+                            {% if anomaly.accepted_at %}<br><span class="muted">Accepted {{ anomaly.accepted_at|date:"Y-m-d H:i" }}</span>{% endif %}
+                            {% if anomaly.rejected_at %}
+                                <br><span class="muted">Rejected {{ anomaly.rejected_at|date:"Y-m-d H:i" }}</span>
+                                <br><span class="muted">{{ anomaly.get_rejection_reason_display }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if anomaly.corporator_email_log %}
+                                <span class="status-pill notification-status-{{ anomaly.corporator_email_log.status }}">
+                                    {{ anomaly.corporator_email_log.get_status_display }}
+                                </span>
+                                <br>
+                                <span class="muted">{{ anomaly.corporator_email_log.created_at|date:"Y-m-d H:i" }}</span>
+                            {% else %}
+                                <span class="status-pill notification-status-pending">Pending</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ anomaly.detected_at|date:"Y-m-d H:i" }}</td>
+                        <td class="table-action-cell">
+                            <form class="corporator-notify-form" method="post" action="{% url 'corporator-notify' anomaly.id %}">
+                                {% csrf_token %}
+                                <textarea name="admin_message" rows="2" placeholder="Message from admin">Please inspect this road anomaly and update repair action.</textarea>
+                                <button type="submit" {% if not anomaly.matched_corporator %}disabled{% endif %}>Send</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="7">No unresolved pothole, crack, or hump reports with GPS are available.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

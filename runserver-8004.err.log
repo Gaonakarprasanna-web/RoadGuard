@@ -1,0 +1,49 @@
+Watching for file changes with StatReloader
+[15/May/2026 16:16:42] "GET /map/ HTTP/1.1" 200 46794
+[15/May/2026 16:16:42,118] - Broken pipe from ('127.0.0.1', 50274)
+[15/May/2026 16:22:00] "GET /api/anomalies/?status=unresolved HTTP/1.1" 200 27143
+[15/May/2026 16:22:00] "GET /map/ HTTP/1.1" 200 46719
+[15/May/2026 16:22:00,618] - Broken pipe from ('127.0.0.1', 63586)
+[15/May/2026 16:22:00,634] - Broken pipe from ('127.0.0.1', 63588)
+[15/May/2026 16:40:38] "GET /map/ HTTP/1.1" 200 48029
+[15/May/2026 16:40:38,744] - Broken pipe from ('127.0.0.1', 50603)
+E:\clg project\anomalies\models.py changed, reloading.
+Watching for file changes with StatReloader
+E:\clg project\anomalies\services.py changed, reloading.
+Watching for file changes with StatReloader
+E:\clg project\anomalies\services.py changed, reloading.
+Watching for file changes with StatReloader
+E:\clg project\anomalies\admin.py changed, reloading.
+Watching for file changes with StatReloader
+E:\clg project\anomalies\admin.py changed, reloading.
+Watching for file changes with StatReloader
+E:\clg project\anomalies\admin.py changed, reloading.
+Watching for file changes with StatReloader
+E:\clg project\dashboard\views.py changed, reloading.
+Watching for file changes with StatReloader
+E:\clg project\dashboard\urls.py changed, reloading.
+Watching for file changes with StatReloader
+E:\clg project\anomalies\utils.py changed, reloading.
+Watching for file changes with StatReloader
+[15/May/2026 16:53:17] "GET /dashboard/ HTTP/1.1" 200 32261
+[15/May/2026 16:53:17,865] - Broken pipe from ('127.0.0.1', 52772)
+E:\clg project\anomalies\views.py changed, reloading.
+Watching for file changes with StatReloader
+E:\clg project\anomalies\urls.py changed, reloading.
+Watching for file changes with StatReloader
+E:\clg project\anomalies\services.py changed, reloading.
+Watching for file changes with StatReloader
+[15/May/2026 16:57:31] "GET /api/anomalies/route-cost/?distance_m=80000 HTTP/1.1" 200 212
+[15/May/2026 16:57:31,480] - Broken pipe from ('127.0.0.1', 60518)
+E:\clg project\anomalies\views.py changed, reloading.
+Watching for file changes with StatReloader
+E:\clg project\anomalies\views.py changed, reloading.
+Watching for file changes with StatReloader
+E:\clg project\anomalies\urls.py changed, reloading.
+Watching for file changes with StatReloader
+E:\clg project\anomalies\views.py changed, reloading.
+Watching for file changes with StatReloader
+[15/May/2026 17:07:59] "GET /api/nearby-services/?lat=12.9716&lng=77.5946&type=fuel&radius=1000 HTTP/1.1" 200 1589
+[15/May/2026 17:07:59,860] - Broken pipe from ('127.0.0.1', 55973)
+[15/May/2026 17:24:15] "GET /map/ HTTP/1.1" 200 59035
+[15/May/2026 17:24:15,283] - Broken pipe from ('127.0.0.1', 54691)

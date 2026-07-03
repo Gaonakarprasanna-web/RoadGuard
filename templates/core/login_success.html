@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+
+{% block title %}Login Successful | RoadGuard{% endblock %}
+
+{% block content %}
+<script>
+    document.body.classList.add("login-success-page");
+</script>
+<section class="login-success-shell">
+    <div class="login-success-card" role="status" aria-live="polite">
+        <div class="login-success-icon" aria-hidden="true">
+            <span>&#10003;</span>
+        </div>
+        <h1>Login Successful!</h1>
+        <p>Login successful! Welcome to RoadGuard.</p>
+        <a class="login-success-button" href="{{ login_redirect_url }}">Go to RoadGuard</a>
+    </div>
+</section>
+<script>
+    window.setTimeout(() => {
+        window.location.href = "{{ login_redirect_url|escapejs }}";
+    }, 2500);
+</script>
+{% endblock %}

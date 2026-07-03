@@ -1,0 +1,41 @@
+{% for field in form %}
+    <div class="form-field">
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {% if field.field.widget.input_type == "password" %}
+            <div class="password-toggle-field">
+                {{ field }}
+                <button
+                    type="button"
+                    class="password-toggle-button"
+                    id="{{ field.id_for_label }}_toggle"
+                    aria-label="Show Password"
+                    onclick="togglePassword('{{ field.id_for_label }}', '{{ field.id_for_label }}_toggle')"
+                >👁️</button>
+            </div>
+        {% else %}
+            {{ field }}
+        {% endif %}
+        {% if field.help_text %}
+            <small>{{ field.help_text }}</small>
+        {% endif %}
+        {% for error in field.errors %}
+            <small class="form-error">{{ error }}</small>
+        {% endfor %}
+    </div>
+{% endfor %}
+{% if form.non_field_errors %}
+    <div class="form-error">{{ form.non_field_errors }}</div>
+{% endif %}
+
+<script>
+function togglePassword(inputId, iconId) {
+    const input = document.getElementById(inputId);
+    const icon = document.getElementById(iconId);
+    if (!input || !icon) return;
+
+    const isHidden = input.type === "password";
+    input.type = isHidden ? "text" : "password";
+    icon.textContent = isHidden ? "🙈" : "👁️";
+    icon.setAttribute("aria-label", isHidden ? "Hide Password" : "Show Password");
+}
+</script>

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}Notifications | RoadGuard{% endblock %}
+
+{% block content %}
+<section class="card">
+    <div class="row-between">
+        <div>
+            <h1>Notifications</h1>
+            <p class="muted">Alerts from your RoadGuard activity.</p>
+        </div>
+        <form method="post" action="{% url 'notifications-read' %}">
+            {% csrf_token %}
+            <button type="submit">Mark All Read</button>
+        </form>
+    </div>
+    <div class="notification-list">
+        {% for notification in notifications %}
+            <article class="notification-item {% if not notification.is_read %}is-unread{% endif %}">
+                <div>
+                    <strong>{{ notification.title }}</strong>
+                    <p>{{ notification.message }}</p>
+                    <small>{{ notification.created_at|date:"Y-m-d H:i" }}</small>
+                </div>
+                <span>{{ notification.get_level_display }}</span>
+            </article>
+        {% empty %}
+            <p class="muted">No notifications yet.</p>
+        {% endfor %}
+    </div>
+</section>
+{% endblock %}

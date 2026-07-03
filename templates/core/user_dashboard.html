@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+
+{% block title %}My Dashboard | RoadGuard{% endblock %}
+
+{% block content %}
+<section class="hero compact-hero">
+    <div>
+        <p class="eyebrow">User Dashboard</p>
+        <h1>Welcome, {{ user.get_short_name|default:user.username }}</h1>
+        <p class="lede">Review your reports, saved routes, and notification alerts from one place.</p>
+        <div class="actions">
+            <a class="button" href="{% url 'report-issue' %}">Report Road Issue</a>
+            <a class="button button-secondary" href="{% url 'saved-routes' %}">Saved Routes</a>
+            <a class="button button-secondary" href="{% url 'dashboard-export-pdf' %}">Export PDF</a>
+            <a class="button button-secondary" href="{% url 'dashboard-export-excel' %}">Export Excel</a>
+        </div>
+    </div>
+</section>
+
+<section class="grid stats-grid">
+    <article class="card stat-card"><span>Open Reports</span><strong>{{ open_reports }}</strong></article>
+    <article class="card stat-card"><span>Resolved Reports</span><strong>{{ resolved_reports }}</strong></article>
+    <article class="card stat-card"><span>Saved Routes</span><strong>{{ saved_route_count }}</strong></article>
+    <article class="card stat-card"><span>Unread Alerts</span><strong>{{ unread_count }}</strong></article>
+    <article class="card stat-card"><span>Reward Points</span><strong>{{ reward_points }}</strong></article>
+</section>
+
+<section class="grid two-col">
+    <article class="card">
+        <h2>Recent Reports</h2>
+        <ul class="simple-list">
+            {% for report in recent_reports %}
+                <li>
+                    {{ report.get_anomaly_type_display }} near {{ report.road_name|default:"selected location" }}
+                    - <span class="status-pill status-{{ report.status }}">{{ report.get_status_display }}</span>
+                    - <span class="status-pill repair-status-{{ report.repair_status }}">{{ report.get_repair_status_display }}</span>
+                    - {{ report.severity|title }} severity
+                    {% if report.expected_completion_date %} - expected {{ report.expected_completion_date|date:"Y-m-d" }}{% endif %}
+                </li>
+            {% empty %}
+                <li>No manual reports yet.</li>
+            {% endfor %}
+        </ul>
+    </article>
+    <article class="card">
+        <h2>Recent Alerts</h2>
+        <ul class="simple-list">
+            {% for notification in notifications %}
+                <li>{{ notification.title }}{% if not notification.is_read %} - New{% endif %}</li>
+            {% empty %}
+                <li>No notifications yet.</li>
+            {% endfor %}
+        </ul>
+    </article>
+</section>
+
+<section class="card section-gap">
+    <div class="row-between">
+        <div>
+            <h2>Saved Routes</h2>
+            <p class="muted">Review saved start and destination pairs.</p>
+        </div>
+        <a class="button button-secondary" href="{% url 'saved-routes' %}">Manage Routes</a>
+    </div>
+    <div class="route-card-grid">
+        {% for route in saved_routes %}
+            <article class="mini-card">
+                <h3>{{ route.name }}</h3>
+                <p>{{ route.start_label }} to {{ route.destination_label }}</p>
+                <form method="post" action="{% url 'use-saved-route' route.id %}">
+                    {% csrf_token %}
+                    <button type="submit">Use Route</button>
+                </form>
+            </article>
+        {% empty %}
+            <p class="muted">No saved routes yet.</p>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="card section-gap">
+    <h2>Route History</h2>
+    <ul class="simple-list">
+        {% for item in route_history %}
+            <li>{{ item.start_label }} to {{ item.destination_label }} - {{ item.warning_count }} route alert{{ item.warning_count|pluralize }}</li>
+        {% empty %}
+            <li>No route history yet.</li>
+        {% endfor %}
+    </ul>
+</section>
+{% endblock %}

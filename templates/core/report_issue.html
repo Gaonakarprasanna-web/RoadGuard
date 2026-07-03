@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block title %}Report Issue | RoadGuard{% endblock %}
+
+{% block extra_head %}
+{{ block.super }}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const latInput = document.getElementById("id_latitude");
+    const lngInput = document.getElementById("id_longitude");
+    const locateButton = document.getElementById("useLocationButton");
+    const status = document.getElementById("locationStatus");
+
+    if (!locateButton || !navigator.geolocation) {
+        if (status) status.textContent = "Location detection is unavailable in this browser.";
+        return;
+    }
+
+    locateButton.addEventListener("click", () => {
+        status.textContent = "Finding your location...";
+        navigator.geolocation.getCurrentPosition(
+            (position) => {
+                latInput.value = position.coords.latitude.toFixed(6);
+                lngInput.value = position.coords.longitude.toFixed(6);
+                status.textContent = "Location added.";
+            },
+            () => {
+                status.textContent = "Could not read location. You can enter coordinates manually.";
+            },
+            { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+        );
+    });
+});
+</script>
+{% endblock %}
+
+{% block content %}
+<section class="card report-layout">
+    <div>
+        <h1>Report Road Issue</h1>
+        <p class="muted">Submit a pothole, crack, or road hump with a precise location. Manual reports appear on the shared map as pending anomalies.</p>
+        <button id="useLocationButton" class="button button-secondary" type="button">Use My Location</button>
+        <p id="locationStatus" class="muted">Use GPS or enter coordinates manually.</p>
+    </div>
+    <form method="post" enctype="multipart/form-data" class="stack-form">
+        {% csrf_token %}
+        {% include "core/_form_fields.html" %}
+        <button type="submit">Submit Report</button>
+    </form>
+</section>
+{% endblock %}

@@ -1,0 +1,239 @@
+{% extends "base.html" %}
+
+{% block title %}About RoadGuard{% endblock %}
+
+{% block content %}
+<section class="about-hero">
+    <div class="about-hero-copy">
+        <p class="eyebrow">About the Project</p>
+        <h1>Road Anomaly Monitor for safer, smarter city travel.</h1>
+        <p class="lede">
+            RoadGuard detects potholes, cracks, and road humps, stores structured reports,
+            and helps drivers, students, administrators, and maintenance teams understand
+            where roads need attention.
+        </p>
+        <div class="actions">
+            <a class="button" href="{% url 'history' %}">View History</a>
+            <a class="button button-secondary" href="{% url 'dashboard' %}">View Dashboard</a>
+        </div>
+    </div>
+    <div class="about-signal-panel" aria-label="RoadGuard project highlights">
+        <div>
+            <span>Realtime</span>
+            <strong>Live Alerts</strong>
+        </div>
+        <div>
+            <span>AI Assisted</span>
+            <strong>Detection</strong>
+        </div>
+        <div>
+            <span>Route Aware</span>
+            <strong>Safety</strong>
+        </div>
+    </div>
+</section>
+
+<section class="grid two-col section-gap">
+    <article class="card">
+        <p class="eyebrow">Purpose</p>
+        <h2>Why RoadGuard exists</h2>
+        <p class="muted">
+            Damaged roads affect safety, vehicle health, commute time, and public maintenance
+            planning. This project turns field reports and AI-assisted detection into usable
+            road intelligence so hazards can be reviewed, tracked, and resolved faster.
+        </p>
+    </article>
+    <article class="card">
+        <p class="eyebrow">Overview</p>
+        <h2>What the system does</h2>
+        <p class="muted">
+            The monitor stores anomaly records, supports road issue reporting,
+            maintains history and dashboards, and
+            provides tools for reporting and resolving road issues.
+        </p>
+    </article>
+</section>
+
+<section class="section-gap">
+    <div class="row-between">
+        <div>
+            <p class="eyebrow">Key Features</p>
+            <h2>Built for monitoring, navigation, and action</h2>
+        </div>
+    </div>
+    <div class="grid about-feature-grid">
+        {% for title, description in feature_cards %}
+            <article class="mini-card about-feature-card">
+                <span class="about-feature-index">0{{ forloop.counter }}</span>
+                <h3>{{ title }}</h3>
+                <p class="muted">{{ description }}</p>
+            </article>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="grid two-col section-gap">
+    <article class="card">
+        <p class="eyebrow">How It Works</p>
+        <h2>From road event to useful alert</h2>
+        <ol class="about-steps">
+            <li>Camera, sensor, or manual reports submit anomaly location and details.</li>
+            <li>Django validates, stores, classifies, and updates the anomaly record.</li>
+                <li>Django stores the report, images, location details, and repair status.</li>
+                <li>Dashboards and history pages help review progress and resolve issues.</li>
+        </ol>
+    </article>
+    <article class="card">
+        <p class="eyebrow">Technologies</p>
+        <h2>Stack used</h2>
+        <ul class="simple-list">
+            {% for item in technology_items %}
+                <li>{{ item }}</li>
+            {% endfor %}
+        </ul>
+    </article>
+</section>
+
+<section class="grid two-col section-gap">
+    <article class="card">
+        <p class="eyebrow">Benefits</p>
+        <h2>Who it helps</h2>
+        <div class="about-benefit-grid">
+            <div>
+                <strong>Drivers</strong>
+                <span>See risky areas before and during navigation.</span>
+            </div>
+            <div>
+                <strong>Authorities</strong>
+                <span>Prioritize repairs using severity, location, and history.</span>
+            </div>
+            <div>
+                <strong>Students</strong>
+                <span>Learn applied Django, maps, AI, and civic-tech workflows.</span>
+            </div>
+            <div>
+                <strong>Communities</strong>
+                <span>Report road issues and track whether they are resolved.</span>
+            </div>
+        </div>
+    </article>
+    <article class="card">
+        <p class="eyebrow">Developer Team</p>
+        <h2>Project ownership</h2>
+        <p class="muted">
+            Developed as a college Road Anomaly Monitor project with a focus on practical
+            road safety, clean Django workflows, and map-based decision support.
+        </p>
+        <dl class="detail-grid about-contact-grid">
+            <div>
+                <dt>Creator</dt>
+                <dd>Prasanna N Gaonkar</dd>
+            </div>
+            <div>
+                <dt>Project</dt>
+                <dd>RoadGuard - AI-Powered Road Anomaly Detection System</dd>
+            </div>
+            <div>
+                <dt>Contact</dt>
+                <dd>+91 9481537382</dd>
+            </div>
+        </dl>
+    </article>
+</section>
+
+<section id="privacy" class="card section-gap">
+    <p class="eyebrow">Privacy Policy</p>
+    <h2>How RoadGuard handles user and road-safety data</h2>
+    <p class="muted">
+        RoadGuard may collect information such as a user's name, email address, phone number,
+        GPS location, uploaded road images or videos, reported road issues, saved routes, live
+        tracking points, and notification preferences. This information is used to detect and
+        classify road anomalies, place hazards on maps, support live tracking, send safety
+        alerts, generate analytics, improve route recommendations, and help users review their
+        own reports and travel history.
+    </p>
+    <p class="muted">
+        Location and media data are processed only for RoadGuard features such as anomaly
+        detection, severity analysis, dashboard summaries,
+        and maintenance history. Uploaded images and videos may be used to verify potholes,
+        cracks, road humps, and other road conditions.
+    </p>
+    <p class="muted">
+        RoadGuard uses reasonable technical safeguards to protect stored data, including Django
+        authentication, controlled database access, CSRF protection, and secure deployment
+        settings where supported. The platform may use third-party services including
+        OpenStreetMap for map tiles and routing context, Twilio WhatsApp API for selected alert
+        notifications, and cloud hosting providers for application deployment and storage.
+        These services may process limited data needed to deliver their respective features.
+    </p>
+</section>
+
+<section id="terms" class="card section-gap">
+    <p class="eyebrow">Terms &amp; Conditions</p>
+    <h2>Responsible use of the RoadGuard platform</h2>
+    <p class="muted">
+        RoadGuard is intended for road anomaly reporting, navigation support, safety awareness,
+        analytics, and project demonstration purposes. Users must provide accurate information,
+        use the platform lawfully, and avoid submitting false reports, misleading images,
+        abusive content, spam, or data that does not relate to road safety.
+    </p>
+    <p class="muted">
+        Unauthorized access, attempts to damage the system, misuse of APIs, scraping private
+        data, tampering with anomaly records, or interfering with other users' accounts is not
+        permitted. The RoadGuard name, design, source code, datasets created by the system,
+        dashboards, and project materials remain the intellectual property of the project
+        creator unless otherwise stated.
+    </p>
+    <p class="muted">
+        AI detection results, severity scores, alerts, traffic estimates, weather-risk
+        indicators, and route recommendations may not be 100% accurate or available at all
+        times. Road conditions can change quickly. Users remain fully responsible for safe
+        driving decisions, following traffic rules, watching the road, and using their own
+        judgment. RoadGuard does not replace official navigation, emergency, traffic, or
+        government maintenance services.
+    </p>
+    <p class="muted">
+        Service availability may depend on internet connectivity, GPS permissions, browser
+        support, third-party services, cloud hosting, and database availability. Features may be
+        updated, limited, suspended, or improved as the project evolves.
+    </p>
+</section>
+
+<section id="contact" class="card section-gap about-contact-card">
+    <div>
+        <p class="eyebrow">Contact Us</p>
+        <h2>Project support and collaboration</h2>
+        <p class="muted">
+            For technical issues, feature suggestions, project feedback, anomaly reporting help,
+            or deployment support, contact the creator of RoadGuard.
+        </p>
+        <dl class="detail-grid about-contact-grid">
+            <div>
+                <dt>Creator</dt>
+                <dd>Prasanna N Gaonkar</dd>
+            </div>
+            <div>
+                <dt>Project</dt>
+                <dd>RoadGuard - AI-Powered Road Anomaly Detection System</dd>
+            </div>
+            <div>
+                <dt>Email</dt>
+                <dd>prasannangoankargoankar@gmail.com</dd>
+            </div>
+            <div>
+                <dt>Phone</dt>
+                <dd>+91 9481537382</dd>
+            </div>
+            <div>
+                <dt>Location</dt>
+                <dd>Yellapur, Uttara Kannada, Karnataka, India</dd>
+            </div>
+        </dl>
+    </div>
+    <div class="about-contact-actions">
+        <a class="button" href="tel:+919481537382">Call +91 9481537382</a>
+        <a class="button button-secondary" href="mailto:prasannangoankargoankar@gmail.com">Email Support</a>
+        <a class="button button-secondary" href="{% url 'report-issue' %}">Report an Issue</a>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% block title %}Corporator Login | RoadGuard{% endblock %}
+
+{% block content %}
+<section class="auth-shell">
+    <div class="card auth-card">
+        <h1>Corporator Login</h1>
+        <p class="muted">Secure access for assigned ward and area complaint management.</p>
+        <form method="post" class="stack-form">
+            {% csrf_token %}
+            {% include "core/_form_fields.html" %}
+            <button type="submit">Login to Corporator Dashboard</button>
+        </form>
+        <p class="muted auth-switch">Use the login ID and password created by RoadGuard admin.</p>
+    </div>
+</section>
+{% endblock %}

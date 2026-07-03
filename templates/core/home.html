@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+
+{% block title %}Home | RoadGuard{% endblock %}
+
+{% block content %}
+<section class="hero">
+    <div>
+        <p class="eyebrow">RoadGuard System</p>
+        <h1>AI-powered road safety for real-time pothole detection and road issue tracking.</h1>
+        <p class="lede">RoadGuard combines live detection, GPS-tagged anomaly reporting, analytics, and a mobile-ready API for crowd-sourced road safety.</p>
+        <div class="actions">
+            <a class="button" href="{% url 'detect' %}">Start Detection</a>
+            <a class="button button-secondary" href="{% url 'map' %}">View Map</a>
+            <a class="button button-secondary" href="{% url 'history' %}">View History</a>
+        </div>
+    </div>
+</section>
+
+<section class="grid stats-grid">
+    <article class="card stat-card">
+        <span>Total Anomalies</span>
+        <strong>{{ total_anomalies }}</strong>
+    </article>
+    <article class="card stat-card">
+        <span>Unresolved</span>
+        <strong>{{ total_unresolved }}</strong>
+    </article>
+    <article class="card stat-card">
+        <span>Types Tracked</span>
+        <strong>{{ type_breakdown|length }}</strong>
+    </article>
+</section>
+
+<section class="grid two-col">
+    <article class="card">
+        <h2>Recent Unresolved</h2>
+        <ul class="simple-list">
+            {% for anomaly in recent_unresolved %}
+                <li>{{ anomaly.get_anomaly_type_display }} on {{ anomaly.road_name|default:"Unknown road" }} in {{ anomaly.city|default:"Unknown city" }}</li>
+            {% empty %}
+                <li>No unresolved anomalies found.</li>
+            {% endfor %}
+        </ul>
+    </article>
+    <article class="card">
+        <h2>RoadGuard Coverage</h2>
+        <ul class="simple-list">
+            {% for row in type_breakdown %}
+                <li>{{ row.anomaly_type|title }}: {{ row.total }}</li>
+            {% empty %}
+                <li>No anomaly data yet.</li>
+            {% endfor %}
+            <li>Shared instantly across connected users</li>
+            <li>Dashboard alerts for high-severity hazards</li>
+        </ul>
+    </article>
+</section>
+{% endblock %}

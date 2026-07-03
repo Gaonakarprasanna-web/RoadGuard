@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block title %}Edit Profile | RoadGuard{% endblock %}
+
+{% block content %}
+<section class="card auth-card">
+    <h1>Edit Profile</h1>
+    <form method="post" class="stack-form" enctype="multipart/form-data">
+        {% csrf_token %}
+        {% include "core/_form_fields.html" with form=user_form %}
+        {% include "core/_form_fields.html" with form=profile_form %}
+        <button type="submit">Save Profile</button>
+    </form>
+</section>
+{% endblock %}

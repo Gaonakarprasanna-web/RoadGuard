@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% block title %}Saved Routes | RoadGuard{% endblock %}
+
+{% block content %}
+<section class="grid two-col">
+    <article class="card">
+        <h1>Save Route</h1>
+        <form method="post" class="stack-form">
+            {% csrf_token %}
+            {% include "core/_form_fields.html" %}
+            <button type="submit">Save Route</button>
+        </form>
+    </article>
+    <article class="card">
+        <h2>Your Routes</h2>
+        <div class="route-list">
+            {% for route in routes %}
+                <div class="route-row">
+                    <div>
+                        <strong>{{ route.name }}</strong>
+                        <p class="muted">{{ route.start_label }} to {{ route.destination_label }}</p>
+                    </div>
+                    <div class="route-actions">
+                        <form method="post" action="{% url 'use-saved-route' route.id %}">
+                            {% csrf_token %}
+                            <button type="submit">Use</button>
+                        </form>
+                        <form method="post" action="{% url 'delete-saved-route' route.id %}">
+                            {% csrf_token %}
+                            <button class="button-secondary" type="submit">Delete</button>
+                        </form>
+                    </div>
+                </div>
+            {% empty %}
+                <p class="muted">No routes saved yet.</p>
+            {% endfor %}
+        </div>
+    </article>
+</section>
+
+<section class="card section-gap">
+    <h2>Route History</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Start</th>
+                    <th>Destination</th>
+                    <th>Distance</th>
+                    <th>Alerts</th>
+                    <th>Used</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in route_history %}
+                    <tr>
+                        <td>{{ item.start_label }}</td>
+                        <td>{{ item.destination_label }}</td>
+                        <td>{% if item.distance_km %}{{ item.distance_km }} km{% else %}-{% endif %}</td>
+                        <td>{{ item.warning_count }}</td>
+                        <td>{{ item.navigated_at|date:"Y-m-d H:i" }}</td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="5">No route history yet.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

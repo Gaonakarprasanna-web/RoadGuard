@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {% load static %}
+    <title>{% block title %}RoadGuard{% endblock %}</title>
+    <link rel="icon" type="image/png" href="{% static 'roadguard-brand-logo.png' %}">
+    <link rel="apple-touch-icon" href="{% static 'roadguard-brand-logo.png' %}">
+    <meta name="theme-color" content="#cfe9ff">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    {% block extra_head %}{% endblock %}
+    <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+    <script>
+        document.body.dataset.theme = localStorage.getItem("roadguardTheme") || "light";
+    </script>
+    <header class="site-header">
+        <div class="container header-row">
+            <a class="brand" href="{% url 'home' %}" aria-label="RoadGuard home">
+                <span class="brand-mark" aria-hidden="true">
+                    <img src="{% static 'roadguard-brand-logo.png' %}" alt="">
+                </span>
+                <span>RoadGuard</span>
+            </a>
+
+            <button class="nav-toggle" id="navToggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primaryNav">
+                <span class="nav-toggle-bars" aria-hidden="true"></span>
+            </button>
+
+            <nav class="nav" id="primaryNav" aria-label="Primary navigation">
+                <div class="nav-main-links">
+                    <a href="{% url 'home' %}" class="{% if request.resolver_match.url_name == 'home' %}active{% endif %}" data-i18n="nav_home">Home Page</a>
+                    <a href="{% url 'detect' %}" class="{% if request.resolver_match.url_name == 'detect' %}active{% endif %}" data-i18n="nav_detection">Live Detection</a>
+                    <a href="{% url 'map' %}" class="{% if request.resolver_match.url_name == 'map' %}active{% endif %}" data-i18n="nav_map">Map</a>
+                    <a href="{% url 'dashboard' %}" class="{% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" data-i18n="nav_dashboard">Dashboard</a>
+                </div>
+
+                <div class="nav-actions" aria-label="Quick actions">
+                    <a class="nav-icon-button" href="{% url 'history' %}" aria-label="Search road alerts">
+                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <circle cx="11" cy="11" r="7"></circle>
+                            <path d="m16.2 16.2 4.1 4.1"></path>
+                        </svg>
+                    </a>
+
+                    <button class="theme-toggle nav-icon-button" id="themeToggle" type="button" aria-label="Switch to dark mode" aria-pressed="false">
+                        <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <circle cx="12" cy="12" r="4"></circle>
+                            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+                        </svg>
+                        <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <path d="M20.5 14.2A7.8 7.8 0 0 1 9.8 3.5 8.7 8.7 0 1 0 20.5 14.2Z"></path>
+                        </svg>
+                    </button>
+
+                    {% if user.is_authenticated %}
+                        <form class="nav-form nav-auth-form" method="post" action="{% url 'logout' %}">
+                            {% csrf_token %}
+                            <button type="submit" data-i18n="nav_logout">Logout</button>
+                        </form>
+                    {% else %}
+                        <a class="nav-auth-link" href="{% url 'login' %}" data-i18n="nav_login">Login</a>
+                    {% endif %}
+
+                    <div class="user-menu">
+                        <button class="user-menu-toggle nav-icon-button" id="userMenuToggle" type="button" aria-label="Profile menu" aria-expanded="false" aria-controls="userMenuPanel">
+                            {% if current_user_profile.avatar_url %}
+                                <img class="nav-profile-avatar" src="{{ current_user_profile.avatar_url }}" alt="Profile photo">
+                            {% else %}
+                                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                    <circle cx="12" cy="8" r="4"></circle>
+                                    <path d="M4.5 20c1.4-4 4-6 7.5-6s6.1 2 7.5 6"></path>
+                                </svg>
+                            {% endif %}
+                        </button>
+                        <div class="user-menu-panel" id="userMenuPanel" hidden>
+                            <div class="user-menu-list">
+                                <a href="{% url 'edit-profile' %}" data-i18n="nav_edit_profile">Edit Profile</a>
+                                <a href="{% url 'notifications' %}" data-i18n="nav_alerts">Alert</a>
+                                <a href="{% url 'saved-routes' %}" data-i18n="nav_saved_routes">Saved Route</a>
+                                <a href="{% url 'user-dashboard' %}" data-i18n="nav_my_dashboard">My Dashboard</a>
+                                {% if user.is_staff or request.session.roadguard_login_role == "corporator" %}<a href="{% url 'corporator-dashboard' %}">Corporator Dashboard</a>{% endif %}
+                                <a href="{% url 'report-issue' %}" data-i18n="nav_report">Report Issue</a>
+                                <a href="{% url 'history' %}" data-i18n="nav_history">History</a>
+                                {% if user.is_staff %}<a href="{% url 'corporators' %}">Corporators</a>{% endif %}
+                                <a href="{% url 'profile' %}" data-i18n="nav_settings">Settings</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </nav>
+        </div>
+    </header>
+    <div class="nav-overlay" id="navOverlay" hidden></div>
+    <main class="container page-shell">
+        {% if messages %}
+            <div class="message-stack">
+                {% for message in messages %}
+                    <div class="message message-{{ message.tags }}" role="status" data-auto-dismiss="true">{{ message }}</div>
+                {% endfor %}
+            </div>
+        {% endif %}
+        {% block content %}{% endblock %}
+    </main>
+    <footer class="site-footer">
+        <div class="container footer-row">
+            <div class="footer-brand">
+                <strong>RoadGuard</strong>
+                <span>Road anomaly detection, safer routing, and live hazard awareness.</span>
+            </div>
+            <nav class="footer-links" aria-label="Footer navigation">
+                <a href="{% url 'about' %}" data-i18n="footer_about">About</a>
+                <a href="{% url 'about' %}#privacy" data-i18n="footer_privacy">Privacy Policy</a>
+                <a href="{% url 'about' %}#terms" data-i18n="footer_terms">Terms &amp; Conditions</a>
+                <a href="{% url 'about' %}#contact" data-i18n="footer_contact">Contact</a>
+            </nav>
+        </div>
+    </footer>
+    <script>
+    const roadguardI18n = {
+        en: {
+            nav_home: "Home Page", nav_detection: "Live Detection", nav_map: "Map", nav_dashboard: "Dashboard",
+            nav_history: "History", nav_my_dashboard: "My Dashboard", nav_alerts: "Alerts",
+            nav_report: "Report Issue", nav_profile: "Profile", nav_logout: "Logout",
+            nav_login: "Login", nav_signup: "Sign Up", nav_user_menu: "User Menu", nav_profile_menu: "Profile", nav_edit_profile: "Edit Profile", nav_saved_routes: "Saved Route", nav_settings: "Settings", theme_toggle: "Dark",
+            footer_about: "About", footer_privacy: "Privacy Policy", footer_terms: "Terms & Conditions", footer_contact: "Contact"
+        },
+        hi: {
+            nav_home: "होम", nav_detection: "लाइव जांच", nav_map: "मानचित्र", nav_dashboard: "डैशबोर्ड",
+            nav_history: "इतिहास", nav_my_dashboard: "मेरा डैशबोर्ड", nav_alerts: "अलर्ट",
+            nav_report: "रिपोर्ट करें", nav_profile: "प्रोफाइल", nav_logout: "लॉगआउट",
+            nav_login: "लॉगिन", nav_signup: "साइन अप", theme_toggle: "थीम"
+        },
+        kn: {
+            nav_home: "ಮುಖಪುಟ", nav_detection: "ಲೈವ್ ಪತ್ತೆ", nav_map: "ನಕ್ಷೆ", nav_dashboard: "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್",
+            nav_history: "ಇತಿಹಾಸ", nav_my_dashboard: "ನನ್ನ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್", nav_alerts: "ಎಚ್ಚರಿಕೆಗಳು",
+            nav_report: "ವರದಿ ಮಾಡಿ", nav_profile: "ಪ್ರೊಫೈಲ್", nav_logout: "ಲಾಗ್ ಔಟ್",
+            nav_login: "ಲಾಗಿನ್", nav_signup: "ಸೈನ್ ಅಪ್", theme_toggle: "ಥೀಮ್"
+        }
+    };
+
+    function applyRoadguardLanguage(language) {
+        const dictionary = roadguardI18n[language] || roadguardI18n.en;
+        document.documentElement.lang = language;
+        document.querySelectorAll("[data-i18n]").forEach((node) => {
+            const key = node.dataset.i18n;
+            if (dictionary[key]) node.textContent = dictionary[key];
+        });
+        window.dispatchEvent(new CustomEvent("roadguard:language", { detail: { language } }));
+    }
+
+    function applyRoadguardTheme(theme) {
+        document.body.dataset.theme = theme;
+        const button = document.getElementById("themeToggle");
+        if (button) {
+            const isDark = theme === "dark";
+            button.setAttribute("aria-pressed", String(isDark));
+            button.setAttribute("aria-label", isDark ? "Switch to light mode" : "Switch to dark mode");
+            button.title = isDark ? "Switch to light mode" : "Switch to dark mode";
+        }
+    }
+
+    const savedLanguage = localStorage.getItem("roadguardLanguage") || "en";
+    const languageSelect = document.getElementById("languageSelect");
+    if (languageSelect) {
+        languageSelect.value = savedLanguage;
+        languageSelect.addEventListener("change", () => {
+            localStorage.setItem("roadguardLanguage", languageSelect.value);
+            applyRoadguardLanguage(languageSelect.value);
+        });
+    }
+    applyRoadguardLanguage(savedLanguage);
+
+    const savedTheme = localStorage.getItem("roadguardTheme") || "light";
+    applyRoadguardTheme(savedTheme);
+    const themeToggle = document.getElementById("themeToggle");
+    if (themeToggle) {
+        themeToggle.addEventListener("click", () => {
+            const nextTheme = document.body.dataset.theme === "light" ? "dark" : "light";
+            localStorage.setItem("roadguardTheme", nextTheme);
+            applyRoadguardTheme(nextTheme);
+        });
+    }
+
+    const navToggle = document.getElementById("navToggle");
+    const primaryNav = document.getElementById("primaryNav");
+    const navOverlay = document.getElementById("navOverlay");
+    const userMenuToggle = document.getElementById("userMenuToggle");
+    const userMenuPanel = document.getElementById("userMenuPanel");
+
+    function setNavOpen(isOpen) {
+        if (!navToggle || !primaryNav) return;
+        primaryNav.classList.toggle("is-open", isOpen);
+        document.body.classList.toggle("nav-open", isOpen);
+        navToggle.setAttribute("aria-expanded", String(isOpen));
+        navToggle.setAttribute("aria-label", isOpen ? "Close navigation" : "Open navigation");
+        if (navOverlay) navOverlay.hidden = !isOpen;
+    }
+
+    function setUserMenuOpen(isOpen) {
+        if (!userMenuToggle || !userMenuPanel) return;
+        userMenuToggle.setAttribute("aria-expanded", String(isOpen));
+        userMenuPanel.hidden = !isOpen;
+        userMenuPanel.classList.toggle("active", isOpen);
+        userMenuPanel.classList.toggle("is-open", isOpen);
+        userMenuPanel.classList.remove("is-closing");
+    }
+
+    if (navToggle && primaryNav) {
+        navToggle.addEventListener("click", () => {
+            setNavOpen(!primaryNav.classList.contains("is-open"));
+        });
+        primaryNav.querySelectorAll("a").forEach((link) => {
+            link.addEventListener("click", () => setNavOpen(false));
+        });
+    }
+
+    if (navOverlay) {
+        navOverlay.addEventListener("click", () => {
+            setNavOpen(false);
+            setUserMenuOpen(false);
+        });
+    }
+
+    if (userMenuToggle && userMenuPanel) {
+        userMenuToggle.addEventListener("click", (event) => {
+            event.stopPropagation();
+            const isOpen = userMenuToggle.getAttribute("aria-expanded") === "true";
+            setUserMenuOpen(!isOpen);
+        });
+        userMenuPanel.addEventListener("click", (event) => {
+            event.stopPropagation();
+        });
+        document.addEventListener("click", (event) => {
+            if (!event.target.closest(".user-menu")) {
+                setUserMenuOpen(false);
+            }
+        });
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape") {
+                setNavOpen(false);
+                setUserMenuOpen(false);
+            }
+        });
+        userMenuPanel.querySelectorAll("a").forEach((link) => {
+            link.addEventListener("click", () => setUserMenuOpen(false));
+        });
+    }
+
+    window.addEventListener("resize", () => {
+        if (window.innerWidth > 720) setNavOpen(false);
+    });
+
+    const canUseServiceWorker = (
+        "serviceWorker" in navigator
+        && (window.isSecureContext || ["localhost", "127.0.0.1"].includes(window.location.hostname))
+    );
+    if (canUseServiceWorker) {
+        window.addEventListener("load", () => {
+            navigator.serviceWorker.register("{% url 'service-worker' %}").catch(() => {});
+        });
+    }
+
+    document.querySelectorAll("[data-auto-dismiss='true']").forEach((message) => {
+        window.setTimeout(() => {
+            message.classList.add("is-hiding");
+            message.addEventListener("transitionend", () => message.remove(), { once: true });
+        }, 4000);
+    });
+    </script>
+</body>
+</html>

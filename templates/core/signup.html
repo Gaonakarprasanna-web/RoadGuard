@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load socialaccount %}
+
+{% block title %}Sign Up | RoadGuard{% endblock %}
+
+{% block content %}
+<section class="auth-shell">
+    <div class="card auth-card">
+        <h1>Create Account</h1>
+        <p class="muted">Save routes, report road issues, and track your alerts.</p>
+        <form method="post" class="stack-form" id="signup-form">
+            {% csrf_token %}
+            {% include "core/_form_fields.html" %}
+            <button type="submit">Create Account</button>
+        </form>
+        {% if google_oauth_configured %}
+            <div class="auth-divider"><span>or</span></div>
+            <a class="button button-secondary google-auth-button" href="{% provider_login_url 'google' process='login' %}">
+                <span class="google-auth-mark" aria-hidden="true">G</span>
+                Sign up with Google
+            </a>
+        {% else %}
+            <p class="muted auth-switch">Google sign up is not configured yet.</p>
+        {% endif %}
+        <p class="muted auth-switch">Already have an account? <a href="{% url 'login' %}">Login</a></p>
+    </div>
+</section>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const form = document.getElementById("signup-form");
+    const usernameInput = document.getElementById("id_username");
+    if (!form || !usernameInput) return;
+
+    const usernameMessage = "Username can contain only letters.";
+    const usernamePattern = /^[A-Za-z]+$/;
+
+    function validateUsername() {
+        const username = usernameInput.value.trim();
+        const isValid = username === "" || usernamePattern.test(username);
+        usernameInput.setCustomValidity(isValid ? "" : usernameMessage);
+    }
+
+    usernameInput.addEventListener("input", validateUsername);
+    usernameInput.addEventListener("blur", validateUsername);
+    form.addEventListener("submit", function () {
+        validateUsername();
+    });
+});
+</script>
+{% endblock %}

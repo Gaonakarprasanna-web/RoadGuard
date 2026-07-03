@@ -1,0 +1,2092 @@
+{% extends "base.html" %}
+
+{% block title %}Map | RoadGuard{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+{% endblock %}
+
+{% block content %}
+<script>document.body.classList.add("rg-map-page");</script>
+
+<style>
+    body.rg-map-page {
+        --rg-map-nav-height: 72px;
+        --rg-map-glass-bg: rgba(8, 20, 35, 0.65);
+        --rg-map-glass-border: rgba(80, 190, 255, 0.25);
+        --rg-map-glass-shadow: 0 15px 40px rgba(0, 0, 0, 0.35);
+        --rg-map-glass-text: #f7fbff;
+        --rg-map-glass-muted: #b8d5ea;
+        --rg-map-action-blue: #1da1ff;
+        --rg-map-action-cyan: #45f0ff;
+        overflow: hidden;
+        background:
+            radial-gradient(circle at 18% 18%, rgba(29, 161, 255, 0.18), transparent 34%),
+            radial-gradient(circle at 84% 12%, rgba(69, 240, 255, 0.12), transparent 30%),
+            linear-gradient(135deg, #06111f 0%, #081423 48%, #03101b 100%) !important;
+    }
+
+    body.rg-map-page .site-header {
+        position: sticky !important;
+        top: 0 !important;
+        z-index: 1000 !important;
+        display: block !important;
+        padding: 1rem 0 !important;
+        background: var(--rg-map-glass-bg) !important;
+        border-bottom: 1px solid var(--rg-map-glass-border) !important;
+        box-shadow: var(--rg-map-glass-shadow) !important;
+        backdrop-filter: blur(14px) !important;
+        -webkit-backdrop-filter: blur(14px) !important;
+    }
+
+    body.rg-map-page[data-theme="light"] .site-header {
+        background: var(--rg-map-glass-bg) !important;
+        border-bottom-color: var(--rg-map-glass-border) !important;
+        box-shadow: var(--rg-map-glass-shadow) !important;
+    }
+
+    body.rg-map-page .site-header .container {
+        width: min(1180px, calc(100vw - 2rem)) !important;
+        max-width: none !important;
+        margin: 0 auto !important;
+    }
+
+    body.rg-map-page .site-header .nav {
+        display: flex !important;
+    }
+
+    body.rg-map-page .page-shell {
+        width: 100%;
+        max-width: none;
+        height: calc(100dvh - var(--rg-map-nav-height));
+        min-height: calc(100dvh - var(--rg-map-nav-height));
+        margin: 0;
+        padding: 0;
+    }
+
+    body.rg-map-page .site-footer,
+    body.rg-map-page::before {
+        display: none !important;
+    }
+
+    .rg-google-map-shell {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        min-height: 520px;
+        overflow: hidden;
+        background:
+            radial-gradient(circle at 20% 20%, rgba(29, 161, 255, 0.18), transparent 34%),
+            linear-gradient(135deg, #06111f 0%, #081423 48%, #03101b 100%);
+    }
+
+    .rg-google-map-canvas,
+    .rg-google-map-canvas.leaflet-container {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        width: 100%;
+        height: 100%;
+        min-height: 100%;
+        background: #e8eaed;
+    }
+
+    body.rg-map-page .leaflet-top.leaflet-left {
+        display: none;
+    }
+
+    body.rg-map-page .leaflet-bottom.leaflet-right {
+        right: 14px !important;
+        bottom: 14px !important;
+    }
+
+    .rg-google-searchbar,
+    .rg-google-categories,
+    .rg-google-tools,
+    .rg-google-filter-panel,
+    .rg-google-route-panel,
+    .rg-map-toast {
+        position: absolute;
+        z-index: 500;
+    }
+
+    .rg-google-searchbar {
+        top: 14px;
+        left: 14px;
+        display: grid;
+        gap: 10px;
+        width: min(600px, calc(100vw - 112px));
+        padding: 12px;
+        border: 1px solid rgba(218, 220, 224, 0.88);
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.96);
+        box-shadow: 0 14px 36px rgba(32, 33, 36, 0.2);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+    }
+
+    .rg-google-searchbar::before {
+        content: "";
+        position: absolute;
+        inset: 0 0 auto;
+        height: 3px;
+        border-radius: 18px 18px 0 0;
+        background: linear-gradient(90deg, #1a73e8, #45f0b1, #fbbc04);
+    }
+
+    .rg-google-search-main {
+        display: grid;
+        grid-template-columns: 24px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 6px;
+        min-height: 38px;
+        padding: 2px 0 9px;
+        border-bottom: 1px solid #eef0f2;
+    }
+
+    .rg-google-search-icon {
+        position: relative;
+        display: block;
+        width: 16px;
+        height: 16px;
+        margin-left: 2px;
+        border: 2px solid #5f6368;
+        border-radius: 50%;
+        font-size: 0;
+        transform: rotate(45deg);
+    }
+
+    .rg-google-search-icon::after {
+        content: "";
+        position: absolute;
+        width: 7px;
+        height: 2px;
+        margin: 11px 0 0 11px;
+        background: #5f6368;
+    }
+
+    .rg-google-route-fields {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .rg-google-route-source {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        min-width: 0;
+    }
+
+    .rg-google-searchbar input,
+    .rg-google-filter-panel select {
+        width: 100%;
+        min-width: 0;
+        height: 40px;
+        padding: 0 12px;
+        border: 1px solid #dadce0;
+        border-radius: 12px;
+        outline: 0;
+        background: #f8fafd;
+        color: #202124;
+        font: inherit;
+    }
+
+    .rg-google-search-main input {
+        border: 0;
+        background: transparent;
+        border-radius: 0;
+    }
+
+    .rg-google-route-source input {
+        padding-right: 76px;
+    }
+
+    .rg-google-searchbar input::placeholder {
+        color: #70757a;
+    }
+
+    .rg-google-searchbar button,
+    .rg-google-categories button,
+    .rg-google-tools button,
+    .rg-google-panel-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        cursor: pointer;
+        font: inherit;
+        white-space: nowrap;
+        box-shadow: none;
+        transform: none;
+    }
+
+    .rg-google-search-main button,
+    .rg-google-route-fields > button {
+        min-height: 34px;
+        padding: 0 14px;
+        border-radius: 12px;
+        background: #1a73e8;
+        color: #fff;
+        font-size: 0.86rem;
+        font-weight: 700;
+    }
+
+    .rg-google-route-source button {
+        height: 28px;
+        margin-left: -72px;
+        padding: 0 10px;
+        border-radius: 10px;
+        background: #e8f0fe;
+        color: #1a73e8;
+        font-size: 0.74rem;
+        font-weight: 800;
+    }
+
+    .rg-google-categories {
+        top: 142px;
+        left: 14px;
+        display: flex;
+        gap: 7px;
+        max-width: min(600px, calc(100vw - 112px));
+        overflow-x: auto;
+    }
+
+    .rg-google-categories button {
+        height: 34px;
+        padding: 0 13px;
+        border: 1px solid #dadce0;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.97);
+        color: #3c4043;
+        box-shadow: 0 8px 20px rgba(60, 64, 67, 0.16);
+        font-size: 0.82rem;
+        font-weight: 700;
+    }
+
+    .rg-google-tools {
+        top: 14px;
+        right: 14px;
+        display: grid;
+        gap: 9px;
+    }
+
+    .rg-google-tools button {
+        width: 44px;
+        height: 44px;
+        border-radius: 14px;
+        background: #fff;
+        color: #202124;
+        box-shadow: 0 8px 22px rgba(60, 64, 67, 0.2);
+        font-size: 0.72rem;
+        font-weight: 800;
+    }
+
+    .rg-google-tools button.is-active,
+    .rg-google-categories button.is-active {
+        background: #e8f0fe;
+        color: #0b57d0;
+    }
+
+    .rg-google-filter-panel {
+        top: 196px;
+        right: 14px;
+        display: grid;
+        gap: 10px;
+        width: 220px;
+        padding: 12px;
+        border: 1px solid rgba(60, 64, 67, 0.14);
+        border-radius: 18px;
+        background: #fff;
+        box-shadow: 0 14px 36px rgba(60, 64, 67, 0.22);
+    }
+
+    .rg-google-filter-panel[hidden] {
+        display: none;
+    }
+
+    .rg-google-filter-panel label {
+        display: grid;
+        gap: 5px;
+        color: #5f6368;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .rg-google-filter-panel select {
+        height: 36px;
+        border-radius: 8px;
+        background: #fff;
+    }
+
+    .rg-google-route-panel {
+        right: 14px !important;
+        bottom: 126px !important;
+        left: auto !important;
+        width: min(400px, calc(100vw - 28px));
+        max-height: min(48vh, 470px);
+        overflow: auto;
+        padding: 12px;
+        border: 1px solid rgba(60, 64, 67, 0.14);
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.98);
+        box-shadow: 0 14px 36px rgba(60, 64, 67, 0.22);
+        color: #202124;
+    }
+
+    .rg-google-panel-toggle {
+        width: 100%;
+        min-height: 34px;
+        margin-bottom: 7px;
+        padding: 0 10px;
+        border-radius: 12px;
+        background: linear-gradient(90deg, #e8f0fe, #f8fafd);
+        color: #1a73e8;
+        font-size: 0.9rem;
+        font-weight: 800;
+    }
+
+    .rg-google-route-panel strong {
+        display: block;
+        color: #202124;
+        font-size: 0.95rem;
+        line-height: 1.25;
+    }
+
+    .rg-google-route-panel p,
+    .rg-google-route-stats,
+    .rg-google-route-warnings,
+    .rg-google-route-endpoints,
+    .rg-google-route-alternatives,
+    .rg-google-directions-list {
+        margin: 8px 0 0;
+        color: #5f6368;
+        font-size: 0.8rem;
+    }
+
+    .rg-google-route-stats {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+    }
+
+    .rg-google-route-stats div,
+    .rg-google-route-endpoints div,
+    .rg-google-route-alternatives button {
+        min-width: 0;
+        padding: 7px;
+        border-radius: 12px;
+        background: #f8fafd;
+    }
+
+    .rg-google-route-stats span,
+    .rg-google-route-endpoints span,
+    .rg-google-route-alternatives small,
+    .rg-google-directions-list small {
+        display: block;
+        color: #70757a;
+        font-size: 0.72rem;
+    }
+
+    .rg-google-route-stats strong,
+    .rg-google-route-endpoints strong {
+        overflow-wrap: anywhere;
+        font-size: 0.9rem;
+    }
+
+    .rg-google-route-alert {
+        margin-top: 10px;
+        padding: 9px 10px;
+        border-radius: 8px;
+        background: #fce8e6;
+        color: #b3261e;
+        font-weight: 800;
+    }
+
+    .rg-google-route-alternatives {
+        display: grid;
+        gap: 7px;
+    }
+
+    .rg-google-route-alternatives button {
+        display: grid;
+        gap: 2px;
+        width: 100%;
+        border: 1px solid #dadce0;
+        background: #fff;
+        color: #202124;
+        text-align: left;
+    }
+
+    .rg-google-route-alternatives button.is-active {
+        border-color: #1a73e8;
+        background: #e8f0fe;
+    }
+
+    .rg-google-route-warnings,
+    .rg-google-directions-list {
+        padding-left: 20px;
+    }
+
+    .rg-google-directions-list {
+        max-height: 160px;
+        overflow-y: auto;
+    }
+
+    .rg-google-directions-list li {
+        margin: 8px 0;
+        padding-bottom: 8px;
+        border-bottom: 1px solid #eef0f2;
+    }
+
+    .rg-google-directions-list span {
+        display: block;
+        color: #202124;
+    }
+
+    .rg-google-issue-marker span {
+        display: block;
+        width: 22px;
+        height: 22px;
+        border: 3px solid #fff;
+        border-radius: 50%;
+        background: var(--marker-color);
+        box-shadow: 0 2px 8px rgba(32, 33, 36, 0.35);
+    }
+
+    .rg-google-issue-marker-near-route span {
+        box-shadow: 0 0 0 6px rgba(217, 48, 37, 0.22), 0 0 0 12px rgba(217, 48, 37, 0.12), 0 4px 14px rgba(32, 33, 36, 0.32);
+    }
+
+    .rg-google-service-marker span {
+        display: grid;
+        width: 28px;
+        height: 28px;
+        place-items: center;
+        border: 2px solid #fff;
+        border-radius: 50%;
+        background: #1a73e8;
+        color: #fff;
+        box-shadow: 0 2px 8px rgba(32, 33, 36, 0.32);
+        font-size: 14px;
+        font-weight: 800;
+    }
+
+    .rg-current-marker {
+        display: block;
+        width: 18px;
+        height: 18px;
+        border: 3px solid #fff;
+        border-radius: 50%;
+        background: #1a73e8;
+        box-shadow: 0 0 0 8px rgba(26, 115, 232, 0.18), 0 2px 8px rgba(32, 33, 36, 0.32);
+    }
+
+    .rg-current-marker.is-driving {
+        width: 22px;
+        height: 22px;
+        background: #673ab7;
+        box-shadow: 0 0 0 9px rgba(103, 58, 183, 0.18), 0 3px 10px rgba(32, 33, 36, 0.36);
+    }
+
+    .rg-drive-panel,
+    .rg-navigation-instruction {
+        position: absolute;
+        z-index: 560;
+        color: #202124;
+    }
+
+    .rg-drive-panel {
+        right: 14px;
+        bottom: 14px;
+        display: grid;
+        gap: 10px;
+        width: min(520px, calc(100vw - 28px));
+        padding: 12px;
+        border: 1px solid rgba(60, 64, 67, 0.14);
+        border-radius: 22px;
+        background: rgba(255, 255, 255, 0.98);
+        box-shadow: 0 18px 42px rgba(60, 64, 67, 0.24);
+    }
+
+    .rg-drive-panel[hidden],
+    .rg-navigation-instruction[hidden] {
+        display: none;
+    }
+
+    .rg-drive-summary {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .rg-drive-summary strong {
+        display: block;
+        overflow: hidden;
+        color: #202124;
+        font-size: 1rem;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .rg-drive-summary span {
+        display: block;
+        margin-top: 2px;
+        color: #5f6368;
+        font-size: 0.82rem;
+        font-weight: 700;
+    }
+
+    .rg-drive-start {
+        min-width: 88px;
+        min-height: 44px;
+        border: 0;
+        border-radius: 999px;
+        background: #1a73e8;
+        color: #fff;
+        cursor: pointer;
+        font-weight: 850;
+    }
+
+    .rg-drive-actions {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .rg-drive-actions button {
+        min-height: 38px;
+        border: 1px solid #dadce0;
+        border-radius: 14px;
+        background: #fff;
+        color: #1a73e8;
+        cursor: pointer;
+        font: inherit;
+        font-size: 0.82rem;
+        font-weight: 800;
+    }
+
+    .rg-navigation-instruction {
+        top: 14px;
+        left: 50%;
+        display: grid;
+        grid-template-columns: 42px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 10px;
+        width: min(560px, calc(100vw - 28px));
+        padding: 10px 12px;
+        border-radius: 20px;
+        background: #673ab7;
+        color: #fff;
+        box-shadow: 0 16px 38px rgba(60, 64, 67, 0.28);
+        transform: translateX(-50%);
+    }
+
+    .rg-navigation-arrow {
+        display: grid;
+        width: 42px;
+        height: 42px;
+        place-items: center;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.18);
+        font-size: 1.35rem;
+        font-weight: 900;
+    }
+
+    .rg-navigation-instruction strong {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .rg-navigation-instruction span {
+        display: block;
+        margin-top: 2px;
+        color: rgba(255, 255, 255, 0.84);
+        font-size: 0.82rem;
+        font-weight: 750;
+    }
+
+    .rg-navigation-stop {
+        min-height: 36px;
+        padding: 0 12px;
+        border: 0;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.18);
+        color: #fff;
+        cursor: pointer;
+        font-weight: 850;
+    }
+
+    body.rg-map-page.is-driving .rg-google-searchbar,
+    body.rg-map-page.is-driving .rg-google-categories,
+    body.rg-map-page.is-driving .rg-google-filter-panel {
+        display: none;
+    }
+
+    body.rg-map-page.is-driving .rg-google-route-panel {
+        display: none;
+    }
+
+    body.rg-map-page.is-driving .rg-navigation-instruction {
+        display: grid;
+    }
+
+    body.rg-map-page .rg-google-searchbar,
+    body.rg-map-page .rg-google-filter-panel,
+    body.rg-map-page .rg-google-route-panel,
+    body.rg-map-page .rg-drive-panel,
+    body.rg-map-page .rg-navigation-instruction,
+    body.rg-map-page .rg-google-categories button,
+    body.rg-map-page .rg-google-tools button,
+    body.rg-map-page .rg-google-panel-toggle,
+    body.rg-map-page .rg-google-route-stats div,
+    body.rg-map-page .rg-google-route-endpoints div,
+    body.rg-map-page .rg-google-route-alternatives button {
+        border: 1px solid var(--rg-map-glass-border) !important;
+        border-radius: 22px !important;
+        background: var(--rg-map-glass-bg) !important;
+        color: var(--rg-map-glass-text) !important;
+        box-shadow: var(--rg-map-glass-shadow) !important;
+        backdrop-filter: blur(14px) !important;
+        -webkit-backdrop-filter: blur(14px) !important;
+    }
+
+    body.rg-map-page .rg-google-searchbar::before {
+        background: linear-gradient(90deg, var(--rg-map-action-blue), var(--rg-map-action-cyan), #8ae8ff) !important;
+    }
+
+    body.rg-map-page .rg-google-search-main {
+        border-bottom-color: rgba(80, 190, 255, 0.2) !important;
+    }
+
+    body.rg-map-page .rg-google-search-icon {
+        border-color: var(--rg-map-action-cyan) !important;
+    }
+
+    body.rg-map-page .rg-google-search-icon::after {
+        background: var(--rg-map-action-cyan) !important;
+    }
+
+    body.rg-map-page .rg-google-searchbar input,
+    body.rg-map-page .rg-google-filter-panel select {
+        border: 1px solid rgba(80, 190, 255, 0.28) !important;
+        background: rgba(4, 14, 26, 0.58) !important;
+        color: var(--rg-map-glass-text) !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04) !important;
+    }
+
+    body.rg-map-page .rg-google-search-main input {
+        background: transparent !important;
+        border-color: transparent !important;
+        box-shadow: none !important;
+    }
+
+    body.rg-map-page .rg-google-searchbar input::placeholder {
+        color: rgba(210, 234, 250, 0.78) !important;
+    }
+
+    body.rg-map-page .rg-google-search-main button,
+    body.rg-map-page .rg-google-route-fields > button,
+    body.rg-map-page .rg-google-route-source button,
+    body.rg-map-page .rg-drive-start {
+        border: 1px solid rgba(69, 240, 255, 0.45) !important;
+        background: linear-gradient(135deg, var(--rg-map-action-blue), #0b75e8) !important;
+        color: #ffffff !important;
+        box-shadow: 0 10px 26px rgba(29, 161, 255, 0.32) !important;
+    }
+
+    body.rg-map-page .rg-google-route-source button {
+        background: rgba(29, 161, 255, 0.26) !important;
+        color: #dff7ff !important;
+    }
+
+    body.rg-map-page .rg-google-tools button,
+    body.rg-map-page .rg-google-categories button,
+    body.rg-map-page .rg-drive-actions button {
+        color: #dff7ff !important;
+    }
+
+    body.rg-map-page .rg-google-tools button.is-active,
+    body.rg-map-page .rg-google-categories button.is-active,
+    body.rg-map-page .rg-google-route-alternatives button.is-active {
+        border-color: rgba(69, 240, 255, 0.62) !important;
+        background: rgba(29, 161, 255, 0.34) !important;
+        color: #ffffff !important;
+        box-shadow: 0 14px 34px rgba(29, 161, 255, 0.28) !important;
+    }
+
+    body.rg-map-page .rg-google-route-panel strong,
+    body.rg-map-page .rg-google-route-stats strong,
+    body.rg-map-page .rg-google-route-endpoints strong,
+    body.rg-map-page .rg-google-directions-list span,
+    body.rg-map-page .rg-drive-summary strong {
+        color: var(--rg-map-glass-text) !important;
+    }
+
+    body.rg-map-page .rg-google-route-panel p,
+    body.rg-map-page .rg-google-route-stats,
+    body.rg-map-page .rg-google-route-warnings,
+    body.rg-map-page .rg-google-route-endpoints,
+    body.rg-map-page .rg-google-route-alternatives,
+    body.rg-map-page .rg-google-directions-list,
+    body.rg-map-page .rg-google-filter-panel label,
+    body.rg-map-page .rg-drive-summary span {
+        color: var(--rg-map-glass-muted) !important;
+    }
+
+    body.rg-map-page .rg-google-route-stats span,
+    body.rg-map-page .rg-google-route-endpoints span,
+    body.rg-map-page .rg-google-route-alternatives small,
+    body.rg-map-page .rg-google-directions-list small {
+        color: rgba(210, 234, 250, 0.72) !important;
+    }
+
+    body.rg-map-page .rg-google-directions-list li {
+        border-bottom-color: rgba(80, 190, 255, 0.18) !important;
+    }
+
+    body.rg-map-page .rg-google-route-alert {
+        border: 1px solid rgba(255, 196, 87, 0.34) !important;
+        background: rgba(255, 176, 32, 0.16) !important;
+        color: #ffe6ad !important;
+    }
+
+    body.rg-map-page .rg-drive-actions button {
+        border: 1px solid rgba(69, 240, 255, 0.36) !important;
+        border-radius: 16px !important;
+        background: rgba(29, 161, 255, 0.2) !important;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.24) !important;
+    }
+
+    body.rg-map-page .rg-navigation-instruction {
+        background: rgba(23, 35, 72, 0.72) !important;
+    }
+
+    body.rg-map-page .rg-navigation-arrow,
+    body.rg-map-page .rg-navigation-stop {
+        border: 1px solid rgba(255, 255, 255, 0.18) !important;
+        background: rgba(69, 240, 255, 0.16) !important;
+        color: #ffffff !important;
+    }
+
+    body.rg-map-page .rg-service-directions-button {
+        min-height: 32px;
+        margin-top: 8px;
+        padding: 0 12px;
+        border: 1px solid rgba(69, 240, 255, 0.45);
+        border-radius: 12px;
+        background: linear-gradient(135deg, var(--rg-map-action-blue), #0b75e8);
+        color: #ffffff;
+        cursor: pointer;
+        font: inherit;
+        font-size: 0.82rem;
+        font-weight: 800;
+        box-shadow: 0 8px 20px rgba(29, 161, 255, 0.26);
+    }
+
+    .rg-map-toast {
+        left: 50%;
+        bottom: 22px;
+        max-width: min(520px, calc(100vw - 32px));
+        padding: 10px 14px;
+        border-radius: 999px;
+        background: rgba(32, 33, 36, 0.94);
+        color: #fff;
+        box-shadow: 0 8px 22px rgba(32, 33, 36, 0.28);
+        font-size: 0.88rem;
+        font-weight: 700;
+        transform: translateX(-50%);
+    }
+
+    .rg-google-map-error {
+        display: grid;
+        height: 100%;
+        place-items: center;
+        color: #5f6368;
+        font-weight: 700;
+    }
+
+    @media (max-width: 820px) {
+        body.rg-map-page {
+            --rg-map-nav-height: 64px;
+        }
+
+        body.rg-map-page .site-header {
+            padding: 0.75rem 0 !important;
+        }
+
+        .rg-google-searchbar {
+            right: 14px;
+            width: auto;
+        }
+
+        .rg-google-route-fields {
+            grid-template-columns: 1fr;
+            gap: 7px;
+        }
+
+        .rg-google-categories {
+            top: 226px;
+            max-width: calc(100vw - 28px);
+        }
+
+        .rg-google-tools {
+            top: auto;
+            right: 14px;
+            bottom: 14px;
+            grid-auto-flow: column;
+            grid-template-columns: repeat(4, 44px);
+        }
+
+        .rg-google-route-panel {
+            left: 14px !important;
+            right: 14px !important;
+            bottom: 132px !important;
+            width: auto;
+            max-height: 34vh;
+        }
+
+        .rg-drive-panel {
+            left: 14px;
+            right: 14px;
+            width: auto;
+        }
+
+        .rg-navigation-instruction {
+            top: 10px;
+            grid-template-columns: 38px minmax(0, 1fr) auto;
+        }
+
+        body.rg-map-page .leaflet-bottom.leaflet-right {
+            bottom: 112px !important;
+        }
+    }
+
+    @media (max-width: 520px) {
+        .rg-google-searchbar {
+            top: 10px;
+            left: 10px;
+            right: 10px;
+            padding: 8px;
+        }
+
+        .rg-google-categories {
+            top: 218px;
+            left: 10px;
+            max-width: calc(100vw - 20px);
+        }
+
+        .rg-google-tools {
+            right: 10px;
+            bottom: 10px;
+            grid-template-columns: repeat(4, 40px);
+        }
+
+        .rg-google-tools button {
+            width: 40px;
+            height: 40px;
+        }
+
+        .rg-google-route-panel {
+            left: 10px !important;
+            right: 10px !important;
+            bottom: 130px !important;
+            max-height: 32vh;
+        }
+
+        .rg-google-route-stats {
+            grid-template-columns: 1fr;
+        }
+
+        .rg-drive-panel {
+            left: 10px;
+            right: 10px;
+            bottom: 10px;
+            width: auto;
+            border-radius: 18px;
+        }
+
+        .rg-drive-summary {
+            grid-template-columns: 1fr;
+        }
+
+        .rg-drive-actions {
+            grid-template-columns: repeat(3, 1fr);
+        }
+    }
+</style>
+
+<section class="rg-google-map-shell" aria-label="RoadGuard map">
+    <div id="rgMap" class="rg-google-map-canvas" role="application" aria-label="Interactive road anomaly map"></div>
+
+    <div class="rg-google-searchbar" aria-label="Map search and route controls">
+        <div class="rg-google-search-main">
+            <span class="rg-google-search-icon" aria-hidden="true"></span>
+            <input id="rgPlaceSearch" type="search" placeholder="Search places or roads" autocomplete="off">
+            <button id="rgSearchButton" type="button">Search</button>
+        </div>
+        <div class="rg-google-route-fields">
+            <div class="rg-google-route-source">
+                <input id="rgStartInput" type="text" placeholder="Source" autocomplete="off">
+                <button id="rgUseCurrentButton" type="button" title="Use current location as source">Current</button>
+            </div>
+            <input id="rgDestinationInput" type="text" placeholder="Destination" autocomplete="off">
+            <button id="rgShowRouteButton" type="button">Directions</button>
+        </div>
+    </div>
+
+    <div class="rg-google-categories" aria-label="Nearby categories">
+        <button type="button" data-service="fuel">Petrol</button>
+        <button type="button" data-service="hotel">Hotels</button>
+        <button type="button" data-service="hospital">Hospitals</button>
+        <button type="button" data-service="police">Police</button>
+        <button type="button" data-service="repair">Repair</button>
+    </div>
+
+    <div class="rg-google-tools" aria-label="Map tools">
+        <button id="rgLocationButton" type="button" title="Current location" aria-label="Current location">LOC</button>
+        <button id="rgLayerButton" type="button" title="Change layer" aria-label="Change layer">LAY</button>
+        <button id="rgTrafficButton" class="is-active" type="button" title="Traffic layer" aria-label="Traffic layer">TRF</button>
+        <button id="rgFilterButton" type="button" title="Filters" aria-label="Filters">FLT</button>
+    </div>
+
+    <div id="rgFilterPanel" class="rg-google-filter-panel" hidden>
+        <label>
+            Type
+            <select id="rgTypeFilter">
+                <option value="all">All issues</option>
+                <option value="pothole">Potholes</option>
+                <option value="crack">Cracks</option>
+                <option value="hump">Road humps</option>
+                <option value="road_damage">Road damage</option>
+            </select>
+        </label>
+        <label>
+            Severity
+            <select id="rgSeverityFilter">
+                <option value="all">All severity</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+            </select>
+        </label>
+    </div>
+
+    <aside id="rgRoutePanel" class="rg-google-route-panel" aria-label="Route details">
+        <button id="rgRoutePanelToggle" class="rg-google-panel-toggle" type="button" aria-expanded="true">Route summary</button>
+        <div id="rgRoutePanelBody">
+            <strong id="rgRouteTitle">Current area</strong>
+            <p id="rgRouteStatus">Detecting your location...</p>
+            <div id="rgRouteWarningBanner" class="rg-google-route-alert" hidden>This route has road anomalies.</div>
+            <div id="rgRouteStats" class="rg-google-route-stats"></div>
+            <div id="rgRouteEndpoints" class="rg-google-route-endpoints"></div>
+            <div id="rgRouteAlternatives" class="rg-google-route-alternatives"></div>
+            <ol id="rgRouteWarnings" class="rg-google-route-warnings"></ol>
+            <ol id="rgRouteDirections" class="rg-google-directions-list"></ol>
+        </div>
+    </aside>
+
+    <div id="rgNavigationInstruction" class="rg-navigation-instruction" hidden aria-live="polite">
+        <span id="rgNavigationArrow" class="rg-navigation-arrow" aria-hidden="true">^</span>
+        <div>
+            <strong id="rgNavigationText">Continue on route</strong>
+            <span id="rgNavigationMeta">Ready to drive</span>
+        </div>
+        <button id="rgStopNavigationButton" class="rg-navigation-stop" type="button">Exit</button>
+    </div>
+
+    <div id="rgDrivePanel" class="rg-drive-panel" hidden aria-label="Drive navigation controls">
+        <div class="rg-drive-summary">
+            <div>
+                <strong id="rgDriveTitle">Route ready</strong>
+                <span id="rgDriveMeta">Choose Start to begin navigation</span>
+            </div>
+            <button id="rgStartNavigationButton" class="rg-drive-start" type="button">Start</button>
+        </div>
+        <div class="rg-drive-actions">
+            <button id="rgAddStopButton" type="button">Add stops</button>
+            <button id="rgShareRouteButton" type="button">Share</button>
+            <button id="rgSaveRouteButton" type="button">Save</button>
+        </div>
+    </div>
+
+    <div id="rgMapToast" class="rg-map-toast" hidden></div>
+</section>
+
+<script>
+(function () {
+    const $ = (id) => document.getElementById(id);
+    if (!window.L) {
+        $("rgMap").innerHTML = '<div class="rg-google-map-error">Leaflet could not load. Check internet access.</div>';
+        return;
+    }
+
+    const CITY_ZOOM = 15;
+    const ROUTE_MAX_DIRECT_DISTANCE_M = 180000;
+    const ROUTE_MAX_POINT_JUMP_M = 25000;
+    const FALLBACK_CENTER = L.latLng(12.9716, 77.5946);
+    const FALLBACK_LABEL = "Bengaluru fallback area";
+
+    const state = {
+        map: null,
+        baseLayer: null,
+        satelliteLayer: null,
+        activeBase: "road",
+        anomalies: [],
+        markers: L.layerGroup(),
+        services: L.layerGroup(),
+        traffic: L.layerGroup(),
+        route: L.layerGroup(),
+        routeHazards: L.layerGroup(),
+        live: L.layerGroup(),
+        serviceTargets: new Map(),
+        routePoints: [],
+        routeResults: [],
+        selectedRouteIndex: 0,
+        currentLocation: null,
+        locationReady: false,
+        locationLabel: "",
+        startLabel: "",
+        destinationLabel: "",
+        trafficVisible: true,
+        filters: { type: "all", severity: "all" },
+        navigation: {
+            active: false,
+            watchId: null,
+            simulationTimer: null,
+            simulationIndex: 0,
+            currentStepIndex: 0,
+            alertedHazards: new Set(),
+            spokenSteps: new Set(),
+            lastVoiceAt: 0
+        }
+    };
+
+    function setStatus(message) {
+        $("rgRouteStatus").textContent = message;
+    }
+
+    function showToast(message) {
+        const toast = $("rgMapToast");
+        toast.textContent = message;
+        toast.hidden = false;
+        window.clearTimeout(showToast.timer);
+        showToast.timer = window.setTimeout(() => {
+            toast.hidden = true;
+        }, 3600);
+    }
+
+    function escapeHtml(value) {
+        return String(value || "").replace(/[&<>"']/g, (char) => ({
+            "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        }[char]));
+    }
+
+    function parseLatLng(latitude, longitude) {
+        const lat = Number(latitude);
+        const lng = Number(longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+        if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+        if (Math.abs(lat) < 2 && Math.abs(lng) < 2) return null;
+        return L.latLng(lat, lng);
+    }
+
+    function parseCoordinateInput(value) {
+        const text = String(value || "").trim();
+        const match = text.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+        if (!match) return null;
+        return parseLatLng(match[1], match[2]);
+    }
+
+    function isValidPoint(point) {
+        return point && Number.isFinite(point.lat) && Number.isFinite(point.lng) && Math.abs(point.lat) <= 90 && Math.abs(point.lng) <= 180;
+    }
+
+    function markerColor(anomaly) {
+        if (anomaly.severity === "high") return "#d93025";
+        if (anomaly.severity === "medium") return "#f9ab00";
+        return "#188038";
+    }
+
+    function issueIcon(anomaly) {
+        return L.divIcon({
+            className: "rg-google-issue-marker",
+            html: `<span style="--marker-color:${markerColor(anomaly)}"></span>`,
+            iconSize: [28, 28],
+            iconAnchor: [14, 14]
+        });
+    }
+
+    function routeHazardIcon(anomaly) {
+        return L.divIcon({
+            className: "rg-google-issue-marker rg-google-issue-marker-near-route",
+            html: `<span style="--marker-color:${markerColor(anomaly)}"></span>`,
+            iconSize: [38, 38],
+            iconAnchor: [19, 19]
+        });
+    }
+
+    function currentLocationIcon(isDriving = false) {
+        return L.divIcon({
+            className: "",
+            html: `<span class="rg-current-marker${isDriving ? " is-driving" : ""}"></span>`,
+            iconSize: [24, 24],
+            iconAnchor: [12, 12]
+        });
+    }
+
+    function serviceIcon(type) {
+        const labels = { fuel: "P", hotel: "H", hospital: "+", police: "!" };
+        return L.divIcon({
+            className: "rg-google-service-marker",
+            html: `<span>${labels[type] || "."}</span>`,
+            iconSize: [30, 30],
+            iconAnchor: [15, 15]
+        });
+    }
+
+    function markerBucketKey(point) {
+        return `${point.lat.toFixed(5)},${point.lng.toFixed(5)}`;
+    }
+
+    function markerDisplayPoint(point, bucketCounts) {
+        const key = markerBucketKey(point);
+        const count = bucketCounts.get(key) || 0;
+        bucketCounts.set(key, count + 1);
+        if (!count) return point;
+        const angle = count * 0.92;
+        const radius = Math.min(0.00018, 0.000045 * count);
+        return L.latLng(
+            point.lat + Math.sin(angle) * radius,
+            point.lng + Math.cos(angle) * radius
+        );
+    }
+
+    function visibleAnomalies() {
+        return state.anomalies.filter((anomaly) => {
+            const point = parseLatLng(anomaly.latitude, anomaly.longitude);
+            const typeOk = state.filters.type === "all" || anomaly.anomaly_type === state.filters.type || anomaly.type === state.filters.type;
+            const severityOk = state.filters.severity === "all" || anomaly.severity === state.filters.severity;
+            return point && typeOk && severityOk;
+        });
+    }
+
+    function renderMarkers() {
+        state.markers.clearLayers();
+        const bucketCounts = new Map();
+        visibleAnomalies().forEach((anomaly) => {
+            const point = parseLatLng(anomaly.latitude, anomaly.longitude);
+            if (!point) return;
+            const marker = L.marker(markerDisplayPoint(point, bucketCounts), { icon: issueIcon(anomaly) });
+            marker.bindPopup(`
+                <strong>${escapeHtml(anomaly.type_label || anomaly.type)}</strong><br>
+                ${escapeHtml(anomaly.road_name || "Unknown road")}<br>
+                Severity: ${escapeHtml(anomaly.severity_label || anomaly.severity)}<br>
+                Status: ${escapeHtml(anomaly.status_label || anomaly.status)}
+            `);
+            marker.addTo(state.markers);
+        });
+    }
+
+    async function loadAnomalies() {
+        try {
+            const response = await fetch("/api/anomalies/?status=map");
+            const data = await response.json();
+            state.anomalies = (data.anomalies || []).filter((item) => parseLatLng(item.latitude, item.longitude));
+            renderMarkers();
+        } catch (error) {
+            showToast("Road issue markers are unavailable right now.");
+        }
+    }
+
+    async function geocode(query) {
+        const coordinate = parseCoordinateInput(query);
+        if (coordinate) return coordinate;
+
+        const params = new URLSearchParams({
+            format: "json",
+            limit: "1",
+            addressdetails: "1",
+            q: query
+        });
+        const anchor = state.currentLocation || state.map.getCenter();
+        if (isValidPoint(anchor)) {
+            const span = 0.45;
+            params.set("viewbox", [
+                anchor.lng - span,
+                anchor.lat + span,
+                anchor.lng + span,
+                anchor.lat - span
+            ].join(","));
+            params.set("bounded", "0");
+        }
+        const response = await fetch(`https://nominatim.openstreetmap.org/search?${params.toString()}`, {
+            headers: { "Accept": "application/json" }
+        });
+        const data = await response.json();
+        if (!data.length) throw new Error(`No nearby location found for ${query}`);
+        const point = parseLatLng(data[0].lat, data[0].lon);
+        if (!point) throw new Error(`Invalid coordinates returned for ${query}`);
+        return point;
+    }
+
+    async function searchPlace() {
+        const query = $("rgPlaceSearch").value.trim();
+        if (!query) return;
+        try {
+            const point = await geocode(query);
+            state.map.setView(point, CITY_ZOOM);
+            L.popup().setLatLng(point).setContent(escapeHtml(query)).openOn(state.map);
+            setStatus("Search result centered.");
+        } catch (error) {
+            setStatus(error.message || "Search failed.");
+            showToast(error.message || "Search failed.");
+        }
+    }
+
+    function routeHazards(points) {
+        if (!points.length) return [];
+        return visibleAnomalies().filter((anomaly) => {
+            const point = parseLatLng(anomaly.latitude, anomaly.longitude);
+            return point && points.some((routePoint) => state.map.distance(point, routePoint) <= 140);
+        });
+    }
+
+    function renderRouteWarnings(hazards) {
+        const list = $("rgRouteWarnings");
+        list.innerHTML = "";
+        $("rgRouteWarningBanner").hidden = !hazards.length;
+        hazards.slice(0, 8).forEach((anomaly) => {
+            const item = document.createElement("li");
+            item.textContent = `${anomaly.type_label || anomaly.type} near ${anomaly.road_name || "route"} (${anomaly.severity_label || anomaly.severity})`;
+            list.appendChild(item);
+        });
+        if (!hazards.length) {
+            const item = document.createElement("li");
+            item.textContent = "No mapped road issues close to this route.";
+            list.appendChild(item);
+        }
+    }
+
+    function renderRouteHazards(hazards) {
+        state.routeHazards.clearLayers();
+        const bucketCounts = new Map();
+        hazards.forEach((anomaly) => {
+            const point = parseLatLng(anomaly.latitude, anomaly.longitude);
+            if (!point) return;
+            L.marker(markerDisplayPoint(point, bucketCounts), { icon: routeHazardIcon(anomaly), zIndexOffset: 900 })
+                .bindPopup(`
+                    <strong>${escapeHtml(anomaly.type_label || anomaly.type)}</strong><br>
+                    Near selected route<br>
+                    ${escapeHtml(anomaly.road_name || "Unknown road")}
+                `)
+                .addTo(state.routeHazards);
+        });
+    }
+
+    function formatDistance(meters) {
+        return meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`;
+    }
+
+    function formatDuration(seconds) {
+        const minutes = Math.max(1, Math.round(seconds / 60));
+        const hours = Math.floor(minutes / 60);
+        const remainder = minutes % 60;
+        return hours ? `${hours} hr ${remainder ? `${remainder} min` : ""}`.trim() : `${minutes} min`;
+    }
+
+    function selectedRoute() {
+        return state.routeResults[state.selectedRouteIndex] || null;
+    }
+
+    function routeSteps(route) {
+        return (route?.legs || []).flatMap((leg) => leg.steps || []);
+    }
+
+    function stepPoint(step) {
+        const location = step?.maneuver?.location;
+        if (!Array.isArray(location) || location.length < 2) return null;
+        return parseLatLng(location[1], location[0]);
+    }
+
+    function nearestRouteProgress(point, points) {
+        if (!point || !points.length) return { index: 0, distance: Infinity };
+        return points.reduce((best, routePoint, index) => {
+            const distance = state.map.distance(point, routePoint);
+            return distance < best.distance ? { index, distance } : best;
+        }, { index: 0, distance: Infinity });
+    }
+
+    function distanceAlongRoute(points, fromIndex, toIndex) {
+        const start = Math.max(0, Math.min(fromIndex, points.length - 1));
+        const end = Math.max(start, Math.min(toIndex, points.length - 1));
+        let total = 0;
+        for (let index = start + 1; index <= end; index += 1) {
+            total += state.map.distance(points[index - 1], points[index]);
+        }
+        return total;
+    }
+
+    function remainingDistance(points, fromIndex) {
+        return distanceAlongRoute(points, fromIndex, points.length - 1);
+    }
+
+    function navigationArrow(text) {
+        const lower = String(text || "").toLowerCase();
+        if (lower.includes("left")) return "L";
+        if (lower.includes("right")) return "R";
+        if (lower.includes("arrive")) return "O";
+        if (lower.includes("roundabout")) return "RB";
+        if (lower.includes("keep")) return "^";
+        return "^";
+    }
+
+    function speak(message, force = false) {
+        if (!message || !("speechSynthesis" in window)) return;
+        const now = Date.now();
+        if (!force && now - state.navigation.lastVoiceAt < 4500) return;
+        state.navigation.lastVoiceAt = now;
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(message);
+        utterance.rate = 1;
+        utterance.pitch = 1;
+        window.speechSynthesis.speak(utterance);
+    }
+
+    function instructionText(step, index) {
+        const maneuver = step.maneuver || {};
+        const road = step.name ? ` onto ${step.name}` : "";
+        const type = String(maneuver.type || "").replace(/_/g, " ");
+        const modifier = maneuver.modifier ? ` ${maneuver.modifier}` : "";
+        if (type === "depart") return `Start${road}`;
+        if (type === "arrive") return "Arrive at destination";
+        if (type === "roundabout") return `Take the roundabout${road}`;
+        if (type === "merge") return `Merge${modifier}${road}`;
+        if (type === "on ramp") return `Take the ramp${road}`;
+        if (type === "off ramp") return `Take the exit${road}`;
+        if (type === "fork") return `Keep${modifier}${road}`;
+        if (type === "turn" || type === "new name" || type === "continue") return `${type === "continue" ? "Continue" : "Turn"}${modifier}${road}`;
+        return `${index + 1}. Continue${road}`;
+    }
+
+    function renderDirections(route) {
+        const list = $("rgRouteDirections");
+        list.innerHTML = "";
+        (route.legs || []).flatMap((leg) => leg.steps || []).forEach((step, index) => {
+            const item = document.createElement("li");
+            item.innerHTML = `
+                <span>${escapeHtml(instructionText(step, index))}</span>
+                <small>${formatDistance(step.distance || 0)}</small>
+            `;
+            list.appendChild(item);
+        });
+    }
+
+    function renderAlternatives() {
+        const container = $("rgRouteAlternatives");
+        container.innerHTML = "";
+        if (state.routeResults.length <= 1) return;
+        state.routeResults.forEach((route, index) => {
+            const hazards = routeHazards(route.points);
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = index === state.selectedRouteIndex ? "is-active" : "";
+            button.innerHTML = `
+                <strong>Route ${index + 1}</strong>
+                <span>${formatDistance(route.distance)} | ${formatDuration(route.duration)}</span>
+                <small>${hazards.length ? `${hazards.length} anomaly warning${hazards.length === 1 ? "" : "s"}` : "No nearby anomalies"}</small>
+            `;
+            button.addEventListener("click", () => selectRoute(index));
+            container.appendChild(button);
+        });
+    }
+
+    function updateDrivePanel(route, hazards) {
+        if (!route) {
+            $("rgDrivePanel").hidden = true;
+            return;
+        }
+        $("rgDrivePanel").hidden = false;
+        $("rgDriveTitle").textContent = state.destinationLabel || "Route ready";
+        $("rgDriveMeta").textContent = `${formatDuration(route.duration)} - ${formatDistance(route.distance)} - ${hazards.length} warning${hazards.length === 1 ? "" : "s"}`;
+        $("rgStartNavigationButton").textContent = state.navigation.active ? "Driving" : "Start";
+        $("rgStartNavigationButton").disabled = state.navigation.active;
+    }
+
+    function updateNavigationInstruction(text, meta) {
+        $("rgNavigationText").textContent = text || "Continue on route";
+        $("rgNavigationMeta").textContent = meta || "";
+        $("rgNavigationArrow").textContent = navigationArrow(text);
+    }
+
+    function setRouteSummaryVisible(visible) {
+        $("rgRoutePanel").hidden = !visible;
+        if (visible) {
+            $("rgRoutePanelBody").hidden = false;
+            $("rgRoutePanelToggle").setAttribute("aria-expanded", "true");
+        }
+    }
+
+    function hasUnsafePointJump(points) {
+        return points.some((point, index) => {
+            if (!index) return false;
+            return state.map.distance(points[index - 1], point) > ROUTE_MAX_POINT_JUMP_M;
+        });
+    }
+
+    function normalizeRoute(route, start, end) {
+        const coordinates = route?.geometry?.coordinates || [];
+        const points = coordinates
+            .map(([lng, lat]) => parseLatLng(lat, lng))
+            .filter(Boolean);
+        if (points.length < 2 || hasUnsafePointJump(points)) return null;
+        return { ...route, start, end, points };
+    }
+
+    function renderRouteLines() {
+        state.route.clearLayers();
+        state.routeResults.forEach((route, index) => {
+            const selected = index === state.selectedRouteIndex;
+            L.polyline(route.points, {
+                color: selected ? (state.navigation.active ? "#673ab7" : "#1a73e8") : "#7baaf7",
+                weight: selected ? (state.navigation.active ? 9 : 8) : 5,
+                opacity: selected ? 0.95 : 0.58,
+                lineCap: "round",
+                lineJoin: "round"
+            }).on("click", () => selectRoute(index)).addTo(state.route);
+        });
+        const selected = state.routeResults[state.selectedRouteIndex];
+        if (selected) {
+            L.marker(selected.start).bindPopup("Source").addTo(state.route);
+            L.marker(selected.end).bindPopup("Destination").addTo(state.route);
+        }
+    }
+
+    function selectRoute(index) {
+        const route = state.routeResults[index];
+        if (!route) return;
+        state.selectedRouteIndex = index;
+        state.routePoints = route.points;
+        renderRouteLines();
+        const hazards = routeHazards(route.points);
+        renderRouteHazards(hazards);
+        renderRouteWarnings(hazards);
+        renderDirections(route);
+        renderAlternatives();
+        updateDrivePanel(route, hazards);
+        $("rgRouteTitle").textContent = `${state.startLabel} to ${state.destinationLabel}`;
+        $("rgRouteStats").innerHTML = `
+            <div><span>Distance</span><strong>${formatDistance(route.distance)}</strong></div>
+            <div><span>Estimated time</span><strong>${formatDuration(route.duration)}</strong></div>
+            <div><span>Anomalies</span><strong>${hazards.length}</strong></div>
+        `;
+        $("rgRouteEndpoints").innerHTML = `
+            <div><span>Start location</span><strong>${escapeHtml(state.startLabel)}</strong></div>
+            <div><span>Destination location</span><strong>${escapeHtml(state.destinationLabel)}</strong></div>
+        `;
+        setStatus(hazards.length ? "Route ready. This route has road anomalies." : "Route ready.");
+        state.map.fitBounds(L.latLngBounds(route.points), { paddingTopLeft: [24, 172], paddingBottomRight: [420, 120], maxZoom: 16 });
+        loadTraffic();
+    }
+
+    function renderCurrentLocation(point, accuracy) {
+        state.live.clearLayers();
+        L.marker(point, { icon: currentLocationIcon(state.navigation.active), zIndexOffset: 1000 })
+            .bindPopup("Current location")
+            .addTo(state.live);
+        L.circle(point, {
+            radius: Math.max(25, Math.min(Number(accuracy) || 60, 250)),
+            color: "#1a73e8",
+            opacity: 0.18,
+            fillOpacity: 0.08
+        }).addTo(state.live);
+    }
+
+    async function reverseGeocode(point) {
+        try {
+            const params = new URLSearchParams({
+                format: "json",
+                lat: point.lat.toFixed(6),
+                lon: point.lng.toFixed(6),
+                zoom: "14"
+            });
+            const response = await fetch(`https://nominatim.openstreetmap.org/reverse?${params.toString()}`, {
+                headers: { "Accept": "application/json" }
+            });
+            const data = await response.json();
+            return data.display_name || "Current location";
+        } catch (error) {
+            return "Current location";
+        }
+    }
+
+    function browserLocation() {
+        return new Promise((resolve, reject) => {
+            if (!navigator.geolocation) {
+                reject(new Error("Current location is not supported by this browser."));
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(resolve, reject, {
+                enableHighAccuracy: true,
+                timeout: 9000,
+                maximumAge: 60000
+            });
+        });
+    }
+
+    async function fallbackByIp() {
+        try {
+            const response = await fetch("https://ipapi.co/json/");
+            const data = await response.json();
+            const point = parseLatLng(data.latitude, data.longitude);
+            if (!point) throw new Error("Invalid IP location.");
+            return { point, accuracy: 5000, label: data.city ? `${data.city} approximate area` : "Approximate area" };
+        } catch (error) {
+            return { point: FALLBACK_CENTER, accuracy: 5000, label: FALLBACK_LABEL };
+        }
+    }
+
+    async function currentLocationPromise(options = {}) {
+        const force = Boolean(options.force);
+        if (state.currentLocation && !force) return state.currentLocation;
+        try {
+            const position = await browserLocation();
+            const point = parseLatLng(position.coords.latitude, position.coords.longitude);
+            if (!point) throw new Error("Invalid GPS coordinates.");
+            state.currentLocation = point;
+            state.locationReady = true;
+            state.locationLabel = "Current location";
+            renderCurrentLocation(point, position.coords.accuracy);
+            reverseGeocode(point).then((label) => {
+                state.locationLabel = label;
+            });
+            return point;
+        } catch (error) {
+            const fallback = await fallbackByIp();
+            state.currentLocation = fallback.point;
+            state.locationReady = true;
+            state.locationLabel = fallback.label;
+            renderCurrentLocation(fallback.point, fallback.accuracy);
+            showToast("GPS unavailable. Showing an approximate local area.");
+            return fallback.point;
+        }
+    }
+
+    async function centerOnCurrentLocation(force = false) {
+        setStatus(force ? "Refreshing current location..." : "Detecting your location...");
+        const point = await currentLocationPromise({ force });
+        state.map.setView(point, CITY_ZOOM);
+        $("rgRouteTitle").textContent = state.locationLabel || "Current area";
+        setStatus(state.locationLabel === FALLBACK_LABEL ? "GPS unavailable. Fallback city view loaded." : "Current location centered.");
+        loadTraffic();
+        return point;
+    }
+
+    function nearestStepIndex(route, currentPoint, routeIndex) {
+        const steps = routeSteps(route);
+        if (!steps.length) return 0;
+        let best = { index: steps.length - 1, distance: Infinity, routeIndex: route.points.length - 1 };
+        steps.forEach((step, index) => {
+            const point = stepPoint(step);
+            if (!point) return;
+            const progress = nearestRouteProgress(point, route.points);
+            if (progress.index < routeIndex) return;
+            const distance = state.map.distance(currentPoint, point);
+            if (distance < best.distance) best = { index, distance, routeIndex: progress.index };
+        });
+        return best.index;
+    }
+
+    function updateNavigationProgress(point, accuracy = 40) {
+        const route = selectedRoute();
+        if (!route || !state.navigation.active) return;
+        state.currentLocation = point;
+        renderCurrentLocation(point, accuracy);
+        renderRouteLines();
+
+        const progress = nearestRouteProgress(point, route.points);
+        const hazards = routeHazards(route.points);
+        const remaining = remainingDistance(route.points, progress.index);
+        const speedMps = Math.max(route.distance / Math.max(route.duration, 1), 4);
+        const remainingTime = remaining / speedMps;
+        const stepIndex = nearestStepIndex(route, point, progress.index);
+        const steps = routeSteps(route);
+        const step = steps[stepIndex];
+        const instruction = step ? instructionText(step, stepIndex) : "Continue on route";
+        const stepLocation = stepPoint(step);
+        const turnDistance = stepLocation ? state.map.distance(point, stepLocation) : remaining;
+        const turnMeta = step ? `${formatDistance(turnDistance)} - ${formatDuration(remainingTime)} remaining` : `${formatDuration(remainingTime)} remaining`;
+
+        state.navigation.currentStepIndex = stepIndex;
+        updateNavigationInstruction(instruction, turnMeta);
+        $("rgDriveMeta").textContent = `${formatDuration(remainingTime)} - ${formatDistance(remaining)} - ${hazards.length} warning${hazards.length === 1 ? "" : "s"}`;
+        setStatus(`Driving: ${formatDuration(remainingTime)} remaining.`);
+
+        if (step && turnDistance <= 220 && !state.navigation.spokenSteps.has(stepIndex)) {
+            state.navigation.spokenSteps.add(stepIndex);
+            const leftRight = instruction.toLowerCase().includes("left") ? "Turn left in 200 meters" :
+                instruction.toLowerCase().includes("right") ? "Turn right in 200 meters" : instruction;
+            speak(leftRight);
+        }
+
+        hazards.forEach((anomaly) => {
+            const hazardPoint = parseLatLng(anomaly.latitude, anomaly.longitude);
+            if (!hazardPoint) return;
+            const distance = state.map.distance(point, hazardPoint);
+            const key = anomaly.id || `${hazardPoint.lat},${hazardPoint.lng}`;
+            if (distance <= 180 && !state.navigation.alertedHazards.has(key)) {
+                state.navigation.alertedHazards.add(key);
+                const label = String(anomaly.type_label || anomaly.type || "").toLowerCase().includes("crack") ? "Crack ahead" : "Pothole ahead";
+                showToast(label);
+                speak(label, true);
+            }
+        });
+
+        state.map.setView(point, Math.max(state.map.getZoom(), 17), { animate: true });
+        if (remaining <= 35) {
+            speak("Arrived at destination", true);
+            stopNavigation("Arrived at destination.");
+        }
+    }
+
+    function startSimulatedNavigation(route) {
+        window.clearInterval(state.navigation.simulationTimer);
+        state.navigation.simulationIndex = 0;
+        state.navigation.simulationTimer = window.setInterval(() => {
+            if (!state.navigation.active) return;
+            const point = route.points[state.navigation.simulationIndex];
+            if (!point) {
+                stopNavigation("Arrived at destination.");
+                return;
+            }
+            updateNavigationProgress(point, 35);
+            state.navigation.simulationIndex += 1;
+        }, 1800);
+    }
+
+    function startNavigationWatch(route) {
+        if (!navigator.geolocation) {
+            startSimulatedNavigation(route);
+            showToast("Live GPS unavailable. Previewing movement along the route.");
+            return;
+        }
+        state.navigation.watchId = navigator.geolocation.watchPosition((position) => {
+            const point = parseLatLng(position.coords.latitude, position.coords.longitude);
+            if (!point) return;
+            updateNavigationProgress(point, position.coords.accuracy);
+        }, () => {
+            startSimulatedNavigation(route);
+            showToast("GPS tracking unavailable. Previewing movement along the route.");
+        }, {
+            enableHighAccuracy: true,
+            maximumAge: 3000,
+            timeout: 8000
+        });
+    }
+
+    async function startNavigation() {
+        const route = selectedRoute();
+        if (!route) {
+            showToast("Draw a route before starting navigation.");
+            return;
+        }
+        state.navigation.active = true;
+        state.navigation.currentStepIndex = 0;
+        state.navigation.alertedHazards = new Set();
+        state.navigation.spokenSteps = new Set();
+        document.body.classList.add("is-driving");
+        setRouteSummaryVisible(false);
+        $("rgNavigationInstruction").hidden = false;
+        updateDrivePanel(route, routeHazards(route.points));
+        renderRouteLines();
+        updateNavigationInstruction("Start navigation", `${formatDuration(route.duration)} - ${formatDistance(route.distance)}`);
+        speak("Starting navigation", true);
+        startNavigationWatch(route);
+        updateNavigationProgress(state.currentLocation || route.start, 40);
+    }
+
+    function stopNavigation(message = "Navigation stopped.") {
+        state.navigation.active = false;
+        if (state.navigation.watchId !== null && navigator.geolocation) {
+            navigator.geolocation.clearWatch(state.navigation.watchId);
+        }
+        state.navigation.watchId = null;
+        window.clearInterval(state.navigation.simulationTimer);
+        state.navigation.simulationTimer = null;
+        document.body.classList.remove("is-driving");
+        $("rgNavigationInstruction").hidden = true;
+        setRouteSummaryVisible(true);
+        const route = selectedRoute();
+        if (route) {
+            updateDrivePanel(route, routeHazards(route.points));
+            renderRouteLines();
+        }
+        if (state.currentLocation) renderCurrentLocation(state.currentLocation, 60);
+        setStatus(message);
+        showToast(message);
+    }
+
+    async function resolveRoutePoint(value, role) {
+        const text = String(value || "").trim();
+        if (/^current location$/i.test(text)) return currentLocationPromise();
+        const coordinate = parseCoordinateInput(text);
+        if (coordinate) return coordinate;
+        if (role === "source" && state.currentLocation && !text) return state.currentLocation;
+        return geocode(text);
+    }
+
+    async function drawRouteBetween(start, end, startLabel, destinationLabel) {
+        if (!isValidPoint(start) || !isValidPoint(end)) throw new Error("Invalid source or destination coordinates.");
+        const directDistance = state.map.distance(start, end);
+        if (directDistance > ROUTE_MAX_DIRECT_DISTANCE_M) {
+            throw new Error("Route is too far for local navigation. Choose nearby source and destination points.");
+        }
+        const url = `https://router.project-osrm.org/route/v1/driving/${start.lng},${start.lat};${end.lng},${end.lat}?overview=full&geometries=geojson&steps=true&alternatives=true`;
+        const response = await fetch(url);
+        const data = await response.json();
+        if (data.code && data.code !== "Ok") throw new Error("No drivable local route found.");
+        const routes = (data.routes || [])
+            .map((route) => normalizeRoute(route, start, end))
+            .filter(Boolean)
+            .filter((route) => route.distance <= Math.max(ROUTE_MAX_DIRECT_DISTANCE_M * 1.8, directDistance * 3));
+        if (!routes.length) throw new Error("No safe local route found. Check the coordinates and try a nearby destination.");
+        state.startLabel = startLabel;
+        state.destinationLabel = destinationLabel;
+        state.routeResults = routes;
+        selectRoute(0);
+        return routes[0];
+    }
+
+    async function drawRoute() {
+        const source = $("rgStartInput").value.trim();
+        const destination = $("rgDestinationInput").value.trim();
+        if (!source || !destination) {
+            setStatus("Enter both source and destination.");
+            showToast("Enter both source and destination.");
+            return;
+        }
+        try {
+            if (state.navigation.active) stopNavigation("Navigation reset for new route.");
+            setStatus("Calculating local route...");
+            const start = await resolveRoutePoint(source, "source");
+            const end = await resolveRoutePoint(destination, "destination");
+            await drawRouteBetween(start, end, source, destination);
+        } catch (error) {
+            if (state.navigation.active) stopNavigation("Navigation stopped.");
+            state.route.clearLayers();
+            state.routeHazards.clearLayers();
+            state.routeResults = [];
+            state.routePoints = [];
+            updateDrivePanel(null, []);
+            setStatus(error.message || "Could not draw route.");
+            showToast(error.message || "Could not draw route.");
+        }
+    }
+
+    async function loadTraffic() {
+        if (!state.trafficVisible || !state.map) return;
+        const zoom = state.map.getZoom();
+        if (zoom < 11 && !state.routePoints.length) {
+            state.traffic.clearLayers();
+            return;
+        }
+        const bounds = state.map.getBounds();
+        const bbox = [bounds.getSouth(), bounds.getWest(), bounds.getNorth(), bounds.getEast()].join(",");
+        const params = new URLSearchParams({ bbox });
+        if (state.routePoints.length) {
+            params.set("route", state.routePoints.slice(0, 60).map((point) => `${point.lat.toFixed(6)},${point.lng.toFixed(6)}`).join(";"));
+        }
+        try {
+            const response = await fetch(`/api/anomalies/traffic/?${params.toString()}`);
+            const data = await response.json();
+            state.traffic.clearLayers();
+            (data.segments || []).forEach((segment) => {
+                const coordinates = (segment.coordinates || []).map(([lat, lng]) => parseLatLng(lat, lng)).filter(Boolean);
+                if (coordinates.length < 2 || hasUnsafePointJump(coordinates)) return;
+                L.polyline(coordinates, {
+                    color: segment.color || "#fbbc04",
+                    weight: 6,
+                    opacity: 0.72,
+                    dashArray: segment.source === "estimated" ? "8 8" : null
+                }).bindTooltip(`${segment.level} traffic`).addTo(state.traffic);
+            });
+        } catch (error) {
+            showToast("Traffic layer is unavailable right now.");
+        }
+    }
+
+    function useCurrentLocationAsSource() {
+        setStatus("Getting current location...");
+        currentLocationPromise({ force: true }).then(() => {
+            $("rgStartInput").value = "Current location";
+            setStatus("Current location set as source.");
+        }).catch((error) => {
+            setStatus(error.message || "Current location unavailable.");
+        });
+    }
+
+    async function addStopToRoute() {
+        const route = selectedRoute();
+        if (!route) {
+            showToast("Draw a route before adding stops.");
+            return;
+        }
+        const stop = window.prompt("Add stop location or coordinates");
+        if (!stop || !stop.trim()) return;
+        const originalDestination = $("rgDestinationInput").value.trim();
+        try {
+            setStatus("Adding stop to route...");
+            const start = route.start;
+            const stopPoint = await geocode(stop.trim());
+            const end = await resolveRoutePoint(originalDestination, "destination");
+            const url = `https://router.project-osrm.org/route/v1/driving/${start.lng},${start.lat};${stopPoint.lng},${stopPoint.lat};${end.lng},${end.lat}?overview=full&geometries=geojson&steps=true&alternatives=false`;
+            const response = await fetch(url);
+            const data = await response.json();
+            if (data.code && data.code !== "Ok") throw new Error("Could not add that stop to the route.");
+            const routes = (data.routes || []).map((item) => normalizeRoute(item, start, end)).filter(Boolean);
+            if (!routes.length) throw new Error("No drivable route found through that stop.");
+            state.destinationLabel = `${stop.trim()} then ${originalDestination}`;
+            state.routeResults = routes;
+            selectRoute(0);
+            showToast("Stop added to route.");
+        } catch (error) {
+            setStatus(error.message || "Could not add stop.");
+            showToast(error.message || "Could not add stop.");
+        }
+    }
+
+    async function shareRoute() {
+        const route = selectedRoute();
+        if (!route) {
+            showToast("Draw a route before sharing.");
+            return;
+        }
+        const url = new URL(window.location.href);
+        url.searchParams.set("start", state.startLabel);
+        url.searchParams.set("destination", $("rgDestinationInput").value.trim() || state.destinationLabel);
+        const text = `RoadGuard route: ${state.startLabel} to ${state.destinationLabel} (${formatDuration(route.duration)}, ${formatDistance(route.distance)})`;
+        try {
+            if (navigator.share) {
+                await navigator.share({ title: "RoadGuard route", text, url: url.toString() });
+            } else if (navigator.clipboard) {
+                await navigator.clipboard.writeText(`${text}\n${url.toString()}`);
+                showToast("Route link copied.");
+            } else {
+                window.prompt("Copy route link", url.toString());
+            }
+        } catch (error) {
+            showToast("Route share was cancelled.");
+        }
+    }
+
+    function saveRoute() {
+        const route = selectedRoute();
+        if (!route) {
+            showToast("Draw a route before saving.");
+            return;
+        }
+        const saved = JSON.parse(window.localStorage.getItem("roadguardSavedDriveRoutes") || "[]");
+        saved.unshift({
+            start: state.startLabel,
+            destination: state.destinationLabel,
+            distance: route.distance,
+            duration: route.duration,
+            savedAt: new Date().toISOString()
+        });
+        window.localStorage.setItem("roadguardSavedDriveRoutes", JSON.stringify(saved.slice(0, 20)));
+        showToast("Route saved on this device.");
+    }
+
+    function serviceRouteId(type, place, point, index) {
+        return `${type}-${place.id || index}-${point.lat.toFixed(6)}-${point.lng.toFixed(6)}`.replace(/[^a-zA-Z0-9_.:-]/g, "-");
+    }
+
+    function servicePopupContent(place, point, routeId) {
+        const distance = Number(place.distance_m);
+        return `
+            <strong>${escapeHtml(place.name)}</strong><br>
+            ${Number.isFinite(distance) ? `${formatDistance(distance)} away` : "Distance unavailable"}<br>
+            <button class="rg-service-directions-button" type="button" data-service-route-id="${escapeHtml(routeId)}">
+                Get Directions
+            </button>
+        `;
+    }
+
+    async function drawRouteToService(routeId) {
+        const target = state.serviceTargets.get(routeId);
+        if (!target) {
+            showToast("Selected service is no longer available.");
+            return;
+        }
+        try {
+            if (state.navigation.active) stopNavigation("Navigation reset for new route.");
+            setStatus(`Drawing route to ${target.name}...`);
+            const start = await currentLocationPromise({ force: true });
+            $("rgStartInput").value = "Current location";
+            $("rgDestinationInput").value = target.name;
+            state.map.closePopup();
+            await drawRouteBetween(start, target.point, "Current location", target.name);
+            setRouteSummaryVisible(true);
+            showToast(`Route ready to ${target.name}.`);
+        } catch (error) {
+            setStatus(error.message || "Could not draw route to this service.");
+            showToast(error.message || "Could not draw route to this service.");
+        }
+    }
+
+    async function loadNearbyServices(type, button) {
+        const center = state.currentLocation || state.map.getCenter();
+        if (!isValidPoint(center)) return;
+        setStatus(`Finding nearby ${type}...`);
+        document.querySelectorAll("[data-service]").forEach((item) => item.classList.toggle("is-active", item === button));
+        try {
+            const response = await fetch(`/api/nearby-services/?type=${encodeURIComponent(type)}&lat=${center.lat}&lng=${center.lng}&radius=7000`);
+            const data = await response.json();
+            state.services.clearLayers();
+            state.serviceTargets.clear();
+            (data.places || []).forEach((place, index) => {
+                const point = parseLatLng(place.latitude, place.longitude);
+                if (!point || state.map.distance(center, point) > 15000) return;
+                const routeId = serviceRouteId(type, place, point, index);
+                state.serviceTargets.set(routeId, {
+                    name: place.name || type,
+                    point,
+                    place,
+                    type
+                });
+                L.marker(point, { icon: serviceIcon(type) })
+                    .bindPopup(servicePopupContent(place, point, routeId))
+                    .addTo(state.services);
+            });
+            setStatus(data.places?.length ? `${data.places.length} nearby place(s) shown.` : "No nearby places found.");
+        } catch (error) {
+            setStatus("Nearby places are unavailable right now.");
+            showToast("Nearby places are unavailable right now.");
+        }
+    }
+
+    function toggleLayer() {
+        if (state.activeBase === "road") {
+            state.map.removeLayer(state.baseLayer);
+            state.satelliteLayer.addTo(state.map);
+            state.activeBase = "satellite";
+            $("rgLayerButton").classList.add("is-active");
+        } else {
+            state.map.removeLayer(state.satelliteLayer);
+            state.baseLayer.addTo(state.map);
+            state.activeBase = "road";
+            $("rgLayerButton").classList.remove("is-active");
+        }
+    }
+
+    function bindEvents() {
+        $("rgSearchButton").addEventListener("click", searchPlace);
+        $("rgPlaceSearch").addEventListener("keydown", (event) => {
+            if (event.key === "Enter") searchPlace();
+        });
+        $("rgShowRouteButton").addEventListener("click", drawRoute);
+        $("rgDestinationInput").addEventListener("keydown", (event) => {
+            if (event.key === "Enter") drawRoute();
+        });
+        $("rgStartNavigationButton").addEventListener("click", startNavigation);
+        $("rgStopNavigationButton").addEventListener("click", () => stopNavigation());
+        $("rgAddStopButton").addEventListener("click", addStopToRoute);
+        $("rgShareRouteButton").addEventListener("click", shareRoute);
+        $("rgSaveRouteButton").addEventListener("click", saveRoute);
+        $("rgUseCurrentButton").addEventListener("click", useCurrentLocationAsSource);
+        $("rgLocationButton").addEventListener("click", () => centerOnCurrentLocation(true));
+        $("rgLayerButton").addEventListener("click", toggleLayer);
+        $("rgTrafficButton").addEventListener("click", () => {
+            state.trafficVisible = !state.trafficVisible;
+            $("rgTrafficButton").classList.toggle("is-active", state.trafficVisible);
+            if (state.trafficVisible) {
+                state.traffic.addTo(state.map);
+                loadTraffic();
+            } else {
+                state.traffic.clearLayers();
+            }
+        });
+        $("rgFilterButton").addEventListener("click", () => {
+            const panel = $("rgFilterPanel");
+            panel.hidden = !panel.hidden;
+            $("rgFilterButton").classList.toggle("is-active", !panel.hidden);
+        });
+        $("rgTypeFilter").addEventListener("change", (event) => {
+            state.filters.type = event.target.value;
+            renderMarkers();
+            if (state.routeResults.length) selectRoute(state.selectedRouteIndex);
+        });
+        $("rgSeverityFilter").addEventListener("change", (event) => {
+            state.filters.severity = event.target.value;
+            renderMarkers();
+            if (state.routeResults.length) selectRoute(state.selectedRouteIndex);
+        });
+        $("rgRoutePanelToggle").addEventListener("click", () => {
+            const body = $("rgRoutePanelBody");
+            const collapsed = body.hidden;
+            body.hidden = !collapsed;
+            $("rgRoutePanelToggle").setAttribute("aria-expanded", String(collapsed));
+        });
+        document.querySelectorAll("[data-service]").forEach((button) => {
+            button.addEventListener("click", () => loadNearbyServices(button.dataset.service, button));
+        });
+        state.map.on("moveend", () => {
+            if (!state.routePoints.length) loadTraffic();
+        });
+        state.map.on("popupopen", (event) => {
+            const popupElement = event.popup.getElement();
+            const directionsButton = popupElement?.querySelector("[data-service-route-id]");
+            if (!directionsButton) return;
+            directionsButton.addEventListener("click", () => {
+                drawRouteToService(directionsButton.dataset.serviceRouteId);
+            }, { once: true });
+        });
+        window.addEventListener("resize", () => {
+            state.map.invalidateSize();
+        });
+    }
+
+    async function initMap() {
+        state.map = L.map("rgMap", {
+            zoomControl: false,
+            worldCopyJump: false,
+            minZoom: 3,
+            maxBoundsViscosity: 0.8
+        }).setView(FALLBACK_CENTER, CITY_ZOOM);
+        state.baseLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            maxZoom: 19,
+            attribution: "&copy; OpenStreetMap"
+        }).addTo(state.map);
+        state.satelliteLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+            maxZoom: 19,
+            attribution: "Tiles &copy; Esri"
+        });
+        L.control.zoom({ position: "bottomright" }).addTo(state.map);
+        state.markers.addTo(state.map);
+        state.services.addTo(state.map);
+        state.traffic.addTo(state.map);
+        state.route.addTo(state.map);
+        state.routeHazards.addTo(state.map);
+        state.live.addTo(state.map);
+        bindEvents();
+        window.setTimeout(() => state.map.invalidateSize(), 150);
+
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("start")) $("rgStartInput").value = params.get("start");
+        if (params.get("destination")) $("rgDestinationInput").value = params.get("destination");
+
+        await Promise.all([loadAnomalies(), centerOnCurrentLocation(false)]);
+        if (params.get("start") && params.get("destination")) {
+            window.setTimeout(drawRoute, 500);
+        }
+    }
+
+    initMap();
+})();
+</script>
+{% endblock %}

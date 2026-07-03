@@ -1,0 +1,422 @@
+{% extends "base.html" %}
+
+{% block title %}Corporator Dashboard{% endblock %}
+
+{% block content %}
+<script>
+    document.body.classList.add("corporator-command-page");
+    document.body.dataset.theme = "dark";
+</script>
+
+{% if corporator %}
+<div class="corp-command-shell">
+    <div class="corp-command-main" id="overview">
+        {% if available_corporators %}
+            <div class="corp-preview-strip">
+                {% for item in available_corporators %}
+                    <a href="{% url 'corporator-dashboard' %}?corporator_id={{ item.id }}">{{ item.name }} - {{ item.area }}</a>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        <section class="corp-topbar" aria-label="Corporator summary">
+            <div class="corp-welcome-card">
+                <h1>Welcome, Corporator {{ corporator.name|default:"Prasanna" }}</h1>
+                <p>{{ corporator.area }}{% if not can_act %} - preview only{% endif %}</p>
+                <div class="corp-live-meta">
+                    <span id="corpLiveClock">Loading live time...</span>
+                    <span>{{ stats.total|default:0 }} assigned road signals</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="corp-stat-grid" aria-label="Dashboard statistics">
+            <article class="corp-stat-card">
+                <span class="corp-stat-icon pending" aria-hidden="true">!</span>
+                <span>Pending Complaints</span>
+                <strong>{{ stats.pending|default:0 }}</strong>
+                <small>Active queue</small>
+            </article>
+            <article class="corp-stat-card">
+                <span class="corp-stat-icon progress" aria-hidden="true">↑</span>
+                <span>In Progress Repairs</span>
+                <strong>{{ stats.in_progress|default:0 }}</strong>
+                <small>Field teams</small>
+            </article>
+            <article class="corp-stat-card">
+                <span class="corp-stat-icon repaired" aria-hidden="true">✓</span>
+                <span>Repaired Roads</span>
+                <strong>{{ stats.repaired|default:0 }}</strong>
+                <small>Cleared reports</small>
+            </article>
+            <article class="corp-stat-card">
+                <span class="corp-stat-icon rejected" aria-hidden="true">x</span>
+                <span>Rejected Complaints</span>
+                <strong>{{ stats.rejected|default:0 }}</strong>
+                <small>Invalid reports</small>
+            </article>
+            <article class="corp-stat-card">
+                <span class="corp-stat-icon alert" aria-hidden="true">!</span>
+                <span>High Severity Alerts</span>
+                <strong id="corpHighSeverityCount">0</strong>
+                <small>Live risk monitor</small>
+            </article>
+        </section>
+
+        <section class="corp-filter-panel" aria-label="Quick filters">
+            <label>Severity
+                <select id="corpSeverityFilter">
+                    <option value="all">All severity</option>
+                    <option value="high">High</option>
+                    <option value="medium">Medium</option>
+                    <option value="low">Low</option>
+                </select>
+            </label>
+            <label>Area
+                <select id="corpAreaFilter">
+                    <option value="all">All assigned area</option>
+                    <option value="{{ corporator.area|default:'assigned' }}">{{ corporator.area|default:"Assigned area" }}</option>
+                </select>
+            </label>
+            <label>Status
+                <select id="corpStatusFilter">
+                    <option value="all">All status</option>
+                    {% for value, label in complaint_progress_choices %}
+                        <option value="{{ value }}">{{ label }}</option>
+                    {% endfor %}
+                    <option value="rejected">Rejected</option>
+                </select>
+            </label>
+        </section>
+
+        <div class="corp-dashboard-grid">
+            <section class="corp-panel corp-feed-panel" id="complaints">
+                <div class="corp-panel-heading">
+                    <div>
+                        <span class="corp-kicker">Corporator side</span>
+                        <h2>Assigned Complaints</h2>
+                    </div>
+                    <span class="corp-live-dot">{{ stats.total|default:0 }} assigned</span>
+                </div>
+                <div class="corp-complaint-feed">
+                    {% for anomaly in complaints %}
+                        <article class="corp-complaint-card" data-complaint-card data-severity="{{ anomaly.severity }}" data-status="{{ anomaly.complaint_status }}" data-area="{{ corporator.area|default:'assigned' }}">
+                            <div class="corp-complaint-main">
+                                <div class="corp-complaint-id">
+                                    <strong>#{{ anomaly.id }}</strong>
+                                    <span class="corp-severity corp-severity-{{ anomaly.severity }}">{{ anomaly.get_severity_display }}</span>
+                                </div>
+                                <h3>{{ anomaly.get_anomaly_type_display }}</h3>
+                                <p>{{ anomaly.road_name|default:"Unknown road" }}, {{ anomaly.city|default:"Unknown city" }}</p>
+                                <div class="corp-card-meta">
+                                    <span>{{ anomaly.detected_at|date:"Y-m-d H:i" }}</span>
+                                    <span class="status-pill complaint-status-{{ anomaly.complaint_status }}">{{ anomaly.get_complaint_status_display }}</span>
+                                </div>
+                            </div>
+                            {% if anomaly.evidence_image %}
+                                <div class="corp-complaint-media">
+                                    <a href="{{ anomaly.evidence_image.url }}" target="_blank" rel="noopener">
+                                        <img class="complaint-thumb" src="{{ anomaly.evidence_image.url }}" alt="Road damage evidence for complaint {{ anomaly.id }}">
+                                    </a>
+                                </div>
+                            {% endif %}
+                            <div class="corp-quick-actions">
+                                {% if anomaly.latitude and anomaly.longitude %}
+                                    <a class="corp-mini-button" href="https://www.google.com/maps?q={{ anomaly.latitude }},{{ anomaly.longitude }}" target="_blank" rel="noopener">Map</a>
+                                {% endif %}
+                                {% if can_act %}
+                                    <form method="post" action="{% url 'corporator-complaint-accept' anomaly.id %}">
+                                        {% csrf_token %}
+                                        <button type="submit" {% if anomaly.complaint_status == "accepted" or anomaly.complaint_status == "in_progress" or anomaly.complaint_status == "completed" or anomaly.complaint_status == "rejected" %}disabled{% endif %}>Accept</button>
+                                    </form>
+                                    <button class="button button-secondary complaint-reject-open" type="button" data-reject-target="rejectComplaint{{ anomaly.id }}" {% if anomaly.complaint_status == "rejected" or anomaly.complaint_status == "completed" %}disabled{% endif %}>Reject</button>
+                                {% else %}
+                                    <span class="muted">Preview only</span>
+                                {% endif %}
+                            </div>
+
+                            <details class="corp-repair-details">
+                                <summary>Update repair status</summary>
+                                {% if can_act %}
+                                    <form class="corporator-progress-form" method="post" enctype="multipart/form-data" action="{% url 'corporator-complaint-progress' anomaly.id %}">
+                                        {% csrf_token %}
+                                        <select name="complaint_status" aria-label="Complaint progress">
+                                            {% for value, label in complaint_progress_choices %}
+                                                <option value="{{ value }}" {% if anomaly.complaint_status == value %}selected{% endif %}>{{ label }}</option>
+                                            {% endfor %}
+                                        </select>
+                                        <input type="date" name="expected_completion_date" value="{{ anomaly.expected_completion_date|date:'Y-m-d' }}" aria-label="Expected completion date">
+                                        <textarea name="corporator_notes" rows="2" placeholder="Repair notes">{% if anomaly.repair_notes %}{{ anomaly.repair_notes }}{% else %}{{ anomaly.corporator_notes }}{% endif %}</textarea>
+                                        <label class="file-field">Repaired road image
+                                            <input type="file" name="after_repair_photo" accept="image/*">
+                                        </label>
+                                        <button type="submit" {% if anomaly.complaint_status == "rejected" %}disabled{% endif %}>Update Repair Status</button>
+                                        {% if anomaly.after_repair_photo %}
+                                            <a href="{{ anomaly.after_repair_photo.url }}" target="_blank" rel="noopener">View repaired image</a>
+                                        {% endif %}
+                                    </form>
+                                {% else %}
+                                    <p class="muted">Preview mode cannot update complaint status.</p>
+                                {% endif %}
+                                {% if anomaly.accepted_at %}<p class="muted">Accepted {{ anomaly.accepted_at|date:"Y-m-d H:i" }}</p>{% endif %}
+                                {% if anomaly.rejected_at %}
+                                    <p class="muted">Rejected {{ anomaly.rejected_at|date:"Y-m-d H:i" }} - {{ anomaly.get_rejection_reason_display }}</p>
+                                {% endif %}
+                                {% if anomaly.expected_completion_date %}<p class="muted">ETA {{ anomaly.expected_completion_date|date:"Y-m-d" }}</p>{% endif %}
+                                {% if anomaly.repair_notes %}<p class="muted">{{ anomaly.repair_notes }}</p>{% endif %}
+                            </details>
+
+                            {% if can_act %}
+                                <div class="complaint-reject-modal" id="rejectComplaint{{ anomaly.id }}" hidden>
+                                    <div class="complaint-reject-dialog" role="dialog" aria-modal="true" aria-labelledby="rejectTitle{{ anomaly.id }}">
+                                        <div class="row-between">
+                                            <div>
+                                                <h2 id="rejectTitle{{ anomaly.id }}">Reject Complaint</h2>
+                                                <p class="muted">Save the reason for rejecting complaint #{{ anomaly.id }}.</p>
+                                            </div>
+                                            <button class="complaint-reject-close" type="button" data-reject-close="rejectComplaint{{ anomaly.id }}" aria-label="Close rejection form">x</button>
+                                        </div>
+                                        <form method="post" action="{% url 'corporator-complaint-reject' anomaly.id %}" class="complaint-reject-form">
+                                            {% csrf_token %}
+                                            <label>Reason
+                                                <select name="rejection_reason" required>
+                                                    <option value="">Choose reason</option>
+                                                    {% for value, label in rejection_reason_choices %}
+                                                        <option value="{{ value }}">{{ label }}</option>
+                                                    {% endfor %}
+                                                </select>
+                                            </label>
+                                            <label>Custom note
+                                                <textarea name="corporator_notes" rows="3" placeholder="Add details for admin and citizen"></textarea>
+                                            </label>
+                                            <button type="submit" class="button-danger">Reject Complaint</button>
+                                        </form>
+                                    </div>
+                                </div>
+                            {% endif %}
+                        </article>
+                    {% empty %}
+                        <p class="muted">No complaints are assigned to this corporator account.</p>
+                    {% endfor %}
+                    <p class="corp-empty-panel corp-filter-empty" id="corpFilterEmpty" hidden>No complaints match the selected filters.</p>
+                </div>
+            </section>
+
+            <section class="corp-panel corp-map-panel">
+                <div class="corp-panel-heading">
+                    <div>
+                        <span class="corp-kicker">Assigned area only</span>
+                        <h2>Interactive Map Panel</h2>
+                    </div>
+                    <span>{{ corporator.area }}</span>
+                </div>
+                {% if mapped_complaints %}
+                    <div class="corp-smart-map" aria-label="Assigned area heatmap">
+                        <span class="corp-map-grid" aria-hidden="true"></span>
+                        <span class="corp-heat heat-one" aria-hidden="true"></span>
+                        <span class="corp-heat heat-two" aria-hidden="true"></span>
+                        <span class="corp-heat heat-three" aria-hidden="true"></span>
+                        {% for anomaly in mapped_complaints|slice:":8" %}
+                            <a class="corp-map-marker marker-{{ forloop.counter }} status-{{ anomaly.complaint_status }}" href="https://www.google.com/maps?q={{ anomaly.latitude }},{{ anomaly.longitude }}" target="_blank" rel="noopener" title="#{{ anomaly.id }} {{ anomaly.get_anomaly_type_display }}">
+                                <span>{{ forloop.counter }}</span>
+                            </a>
+                        {% endfor %}
+                    </div>
+                    <div class="corp-map-legend">
+                        <span><i class="legend-pending"></i> Pending</span>
+                        <span><i class="legend-progress"></i> Repairing</span>
+                        <span><i class="legend-repaired"></i> Repaired</span>
+                        <span><i class="legend-danger"></i> Heat risk</span>
+                    </div>
+                {% else %}
+                    <div class="corp-empty-panel">No map data available</div>
+                {% endif %}
+            </section>
+
+            <section class="corp-panel corp-chart-panel" id="repair-progress" hidden>
+                <div class="corp-panel-heading">
+                    <div>
+                        <span class="corp-kicker">Repair progress chart</span>
+                        <h2>Pending vs Repaired</h2>
+                    </div>
+                </div>
+                {% if stats.total %}
+                    <div class="corp-chart-frame" data-chart-frame>
+                        <canvas id="corpRepairChart" width="420" height="260" aria-label="Repair progress chart"></canvas>
+                    </div>
+                    <div class="corp-empty-panel" id="corpAnalyticsEmpty" hidden>No analytics available</div>
+                {% else %}
+                    <div class="corp-empty-panel">No analytics available</div>
+                {% endif %}
+            </section>
+
+            <section class="corp-panel" id="notifications" hidden>
+                <div class="corp-panel-heading">
+                    <div>
+                        <span class="corp-kicker">Recent notifications</span>
+                        <h2>City Updates</h2>
+                    </div>
+                </div>
+                <div class="notification-list" id="corporatorNotificationList">
+                    {% for notification in notifications %}
+                        <article class="notification-item {% if not notification.is_read %}notification-unread{% endif %}">
+                            <strong>{{ notification.title }}</strong>
+                            <p>{{ notification.message }}</p>
+                            <span class="muted">{{ notification.created_at|date:"Y-m-d H:i" }}</span>
+                        </article>
+                    {% empty %}
+                        <p class="muted">No new corporator alerts.</p>
+                    {% endfor %}
+                </div>
+            </section>
+        </div>
+
+    </div>
+</div>
+{% else %}
+<section class="corp-empty-state">
+    <div class="corp-welcome-card">
+        <span class="corp-kicker">Corporator access</span>
+        <h1>Corporator Dashboard</h1>
+        <p>No corporator profile linked to this account</p>
+    </div>
+    <p class="muted">Login using a corporator account whose email matches an active corporator record. Staff users can preview a corporator dashboard below.</p>
+    {% if available_corporators %}
+        <div class="corp-preview-strip">
+            {% for item in available_corporators %}
+                <a href="{% url 'corporator-dashboard' %}?corporator_id={{ item.id }}">{{ item.name }} - {{ item.area }}</a>
+            {% endfor %}
+        </div>
+    {% endif %}
+</section>
+{% endif %}
+
+<script>
+document.querySelectorAll(".complaint-reject-open").forEach((button) => {
+    button.addEventListener("click", () => {
+        const modal = document.getElementById(button.dataset.rejectTarget);
+        if (modal) modal.hidden = false;
+    });
+});
+document.querySelectorAll("[data-reject-close]").forEach((button) => {
+    button.addEventListener("click", () => {
+        const modal = document.getElementById(button.dataset.rejectClose);
+        if (modal) modal.hidden = true;
+    });
+});
+document.querySelectorAll(".complaint-reject-modal").forEach((modal) => {
+    modal.addEventListener("click", (event) => {
+        if (event.target === modal) modal.hidden = true;
+    });
+});
+
+const liveClock = document.getElementById("corpLiveClock");
+function refreshCorpClock() {
+    if (!liveClock) return;
+    liveClock.textContent = new Intl.DateTimeFormat("en-IN", {
+        dateStyle: "medium",
+        timeStyle: "medium",
+    }).format(new Date());
+}
+refreshCorpClock();
+window.setInterval(refreshCorpClock, 1000);
+
+const complaintCards = Array.from(document.querySelectorAll("[data-complaint-card]"));
+const highSeverityCount = document.getElementById("corpHighSeverityCount");
+const filterEmpty = document.getElementById("corpFilterEmpty");
+if (highSeverityCount) {
+    highSeverityCount.textContent = complaintCards.filter((card) => card.dataset.severity === "high").length;
+}
+
+function applyCorpFilters() {
+    const severity = document.getElementById("corpSeverityFilter")?.value || "all";
+    const area = document.getElementById("corpAreaFilter")?.value || "all";
+    const status = document.getElementById("corpStatusFilter")?.value || "all";
+    let visibleCount = 0;
+    complaintCards.forEach((card) => {
+        const showSeverity = severity === "all" || card.dataset.severity === severity;
+        const showArea = area === "all" || card.dataset.area === area;
+        const showStatus = status === "all" || card.dataset.status === status;
+        const isVisible = showSeverity && showArea && showStatus;
+        card.hidden = !isVisible;
+        if (isVisible) visibleCount += 1;
+    });
+    if (filterEmpty) filterEmpty.hidden = visibleCount !== 0;
+}
+["corpSeverityFilter", "corpAreaFilter", "corpStatusFilter"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("change", applyCorpFilters);
+});
+
+const chartCanvas = document.getElementById("corpRepairChart");
+const chartFrame = document.querySelector("[data-chart-frame]");
+const analyticsEmpty = document.getElementById("corpAnalyticsEmpty");
+const repairChartValues = [
+    {{ stats.pending|default:0 }},
+    {{ stats.in_progress|default:0 }},
+    {{ stats.repaired|default:0 }},
+    {{ stats.rejected|default:0 }}
+];
+if (chartCanvas && window.Chart && repairChartValues.some((value) => value > 0)) {
+    new Chart(chartCanvas, {
+        type: "doughnut",
+        data: {
+            labels: ["Pending", "In Progress", "Repaired", "Rejected"],
+            datasets: [{
+                data: repairChartValues,
+                backgroundColor: ["#38bdf8", "#facc15", "#22c55e", "#ef4444"],
+                borderColor: "rgba(255,255,255,0.18)",
+                borderWidth: 2,
+                hoverOffset: 10
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: {
+                    position: "bottom",
+                    labels: { color: "#dbeafe", boxWidth: 12, padding: 18 }
+                }
+            },
+            cutout: "68%"
+        }
+    });
+} else if (chartCanvas) {
+    chartFrame?.setAttribute("hidden", "");
+    if (analyticsEmpty) analyticsEmpty.hidden = false;
+}
+
+const notificationCount = document.getElementById("corporatorNotificationCount");
+const notificationList = document.getElementById("corporatorNotificationList");
+async function refreshCorporatorNotifications() {
+    if (!notificationCount || !notificationList) return;
+    try {
+        const response = await fetch("{% url 'corporator-notifications-api' %}", {headers: {"X-Requested-With": "XMLHttpRequest"}});
+        if (!response.ok) return;
+        const payload = await response.json();
+        notificationCount.textContent = payload.unread_count || 0;
+        notificationList.replaceChildren();
+        if (!payload.notifications || !payload.notifications.length) {
+            const empty = document.createElement("p");
+            empty.className = "muted";
+            empty.textContent = "No new corporator alerts.";
+            notificationList.appendChild(empty);
+            return;
+        }
+        payload.notifications.forEach((item) => {
+            const article = document.createElement("article");
+            article.className = "notification-item";
+            const title = document.createElement("strong");
+            title.textContent = item.title;
+            const message = document.createElement("p");
+            message.textContent = item.message;
+            const date = document.createElement("span");
+            date.className = "muted";
+            date.textContent = item.created_at;
+            article.append(title, message, date);
+            notificationList.appendChild(article);
+        });
+    } catch (error) {}
+}
+window.setInterval(refreshCorporatorNotifications, 15000);
+</script>
+{% endblock %}

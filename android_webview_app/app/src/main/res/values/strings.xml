@@ -1,0 +1,4 @@
+ <resources>
+    <string name="app_name">RoadGuard</string>
+   <string name="roadguard_url">http://10.0.2.2:8000</string>
+</resources>
